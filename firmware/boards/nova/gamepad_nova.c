@@ -204,28 +204,37 @@ static volatile u32 nova_buttons;                       /* the last read, for th
 #define NOVA_DPAD_C          BIT(1)                     /* PC01 Down */
 static u8 nova_bar;                                       /* the player bar: bit k = light k (top first) lit */
 
+/* The bar's pins as nova_bar says: off = output high; lit = input with the
+ * weak pull-down, not output low, so the LED gets a fraction of the current
+ * (full drive was too bright, 2026-12-16). Bar: PB00, PA11, PC01, PA02. */
+static void nova_bar_pins(void)
+{
+    u32 la = ((nova_bar & BIT(1)) ? BIT(11) : 0) | ((nova_bar & BIT(3)) ? BIT(2) : 0);
+    u32 lb = (nova_bar & BIT(0)) ? BIT(0) : 0;
+    u32 lc = (nova_bar & BIT(2)) ? BIT(1) : 0;
+    u32 ma = NOVA_DPAD_A, mb = BIT(0), mc = NOVA_DPAD_C;
+    JL_PORTA->PU &= ~ma; JL_PORTB->PU &= ~mb; JL_PORTC->PU &= ~mc;
+    JL_PORTA->OUT |= ma; JL_PORTB->OUT |= mb; JL_PORTC->OUT |= mc;
+    JL_PORTA->PD = (JL_PORTA->PD & ~ma) | la;
+    JL_PORTB->PD = (JL_PORTB->PD & ~mb) | lb;
+    JL_PORTC->PD = (JL_PORTC->PD & ~mc) | lc;
+    JL_PORTA->DIR = (JL_PORTA->DIR & ~ma) | la;
+    JL_PORTB->DIR = (JL_PORTB->DIR & ~mb) | lb;
+    JL_PORTC->DIR = (JL_PORTC->DIR & ~mc) | lc;
+}
+
 u32 gp_board_buttons(void)
 {
     OS_ENTER_CRITICAL();                                 /* the port registers are shared (LEDs, motors) */
+    JL_PORTA->PD &= ~NOVA_DPAD_A;
+    JL_PORTC->PD &= ~NOVA_DPAD_C;
     JL_PORTA->PU |= NOVA_DPAD_A;
     JL_PORTC->PU |= NOVA_DPAD_C;
     JL_PORTA->DIR |= NOVA_DPAD_A;                        /* inputs, pulled up: a pressed key pulls low */
     JL_PORTC->DIR |= NOVA_DPAD_C;
     for (volatile int d = 0; d < 40; d++);              /* a few us for the pin to follow */
     u32 in[3] = { JL_PORTA->IN, JL_PORTB->IN, JL_PORTC->IN };
-    JL_PORTA->OUT |= NOVA_DPAD_A;                        /* back to outputs: high (off), then the bar's lit ones low */
-    JL_PORTC->OUT |= NOVA_DPAD_C;
-    if (nova_bar & BIT(1)) {
-        JL_PORTA->OUT &= ~BIT(11);
-    }
-    if (nova_bar & BIT(2)) {
-        JL_PORTC->OUT &= ~BIT(1);
-    }
-    if (nova_bar & BIT(3)) {
-        JL_PORTA->OUT &= ~BIT(2);
-    }
-    JL_PORTA->DIR &= ~NOVA_DPAD_A;
-    JL_PORTC->DIR &= ~NOVA_DPAD_C;
+    nova_bar_pins();                                     /* back to the bar's state */
     OS_EXIT_CRITICAL();
     u32 b = 0;
     for (int i = 0; i < ARRAY_SIZE(nova_keys); i++) {
@@ -347,14 +356,10 @@ static u8 nova_led_on = 1;
  * puts this state back). Top to bottom: PB00 (stock drives it with the
  * others at init 0x1E0A540), PA11 Left, PC01 Down, PA02 Up
  * (checked by eye 2026-12-16). */
-static const u8 nova_bar_pin[4] = { IO_PORTB_00, IO_PORTA_11, IO_PORTC_01, IO_PORTA_02 };
-
 static void nova_bar_show(void)
 {
     OS_ENTER_CRITICAL();
-    for (int k = 0; k < 4; k++) {
-        gpio_direction_output(nova_bar_pin[k], (nova_bar & BIT(k)) ? 0 : 1);
-    }
+    nova_bar_pins();
     OS_EXIT_CRITICAL();
 }
 
