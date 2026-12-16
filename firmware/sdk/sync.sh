@@ -61,6 +61,7 @@ PATCHED=(
   apps/common/debug/debug.c
   apps/hid/config/lib_update_config.c
   apps/hid/app_main.c
+  cpu/br23/adc_api.c
 )
 git -C "$SDK" checkout -q -- "${PATCHED[@]}"
 

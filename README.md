@@ -136,6 +136,20 @@ works without a pad.
 `tools/nova/nova_log.ps1` reads the same debug log from PowerShell
 (`powershell -File tools\nova\nova_log.ps1 -Port COM3 -Cmd "status"`).
 
+### 7. Updating over Bluetooth (once the open firmware is on)
+
+Newer releases can go onto the pad without the cable and without the loader. The pad must be on and connected
+("Nova SI", over Bluetooth or the cable). In PowerShell, in the repository folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\nova\nova_btupdate.ps1 nova_update.bin
+```
+
+`nova_update.bin` comes with each release (or `tools/nova/nova_mkupdate.py` makes it from a `nova_slotA.bin`). It
+takes about 4 minutes. The pad writes the new firmware into its *other* flash bank, checks it there, and only then
+switches over and restarts. If anything fails or the link drops, it keeps running the firmware it has. The pairing
+stays. `-Info` shows the version on the pad.
+
 ### Going back to stock
 
 Put the pad in its loader (step 2), run `Flash-Nova.bat` and choose **3 (Restore a backup)**, then pick your first
@@ -169,16 +183,19 @@ hand the loader over first with `usbipd attach --wsl --busid <id>`.)
 
 ## Known issues
 
-- Stick values go through the SDK's round-robin ADC scan, so a reading can be up to ~16 ms old. A faster,
-  board-owned sampling loop is planned.
+- Bluetooth timing depends on the PC's adapter: on a cheap USB adapter, and with Bluetooth headphones on the same
+  adapter, reports can come in bursts with 20-40 ms gaps. The pad reads its sticks every 2 ms (a value is at
+  most ~3 ms old when it is sent).
 - Rumble works but is still being tuned. Very low notes (below about 87 Hz) give a harsh "attack" sound.
-- The motion sensor answers but is an unidentified part (WHO_AM_I 0x0F); gyro support is basic.
+- The motion sensor is an unbranded MPU-6500-compatible part (WHO_AM_I 0x0F, the MPU-6500's register map,
+  ±2000 °/s and ±4 g). Its axis directions in the SInput frame are not confirmed yet.
 - Battery life and power settings are borrowed from the Cyclone 2 and not yet measured on the Nova. Charging is
   set to a conservative 200 mA.
 - Xbox, DS4 and Switch modes come from upstream and have had little testing on the Nova.
-- After a firmware update, remove the pad from Windows Bluetooth and pair again (the HID descriptor can change).
+- Coming from stock, or when a release notes that the HID descriptor changed, remove the pad from Windows Bluetooth
+  and pair again. Bluetooth updates between releases keep the pairing.
 - Tested on one pad so far (it shipped with stock firmware v43). If your Nova got an official update, its slot B
-  may hold the newer stock firmware; the flasher warns about this, and the pad might keep booting it.
+  holds that firmware; the flasher sets it aside after writing, so the pad boots what you flashed.
 - **If a broken build crashes before it checks L3**, the L3 loader entry won't work. Then the only way back is the
   chip's ROM USB key ([`tools/usbkey-mega2560/`](tools/usbkey-mega2560/), needs an Arduino Mega and a cut USB
   cable). The flasher's checks (boot area untouched, read-back verify) make this unlikely, but not impossible.

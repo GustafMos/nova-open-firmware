@@ -225,6 +225,104 @@ patch('apps/hid/app_main.c',
       '#endif\n',
       'dw_update task for Bluetooth firmware updates')
 
+# --- stick burst in the ADC driver (boards/nova: core/gp_adc.h): every 2 ms
+#     scan first converts the board's stick channels back to back (chained in
+#     the ADC interrupt), then runs the SDK's own one-channel step. Without it
+#     a stick value came round once every 6 channels x 2 ms ---------------
+ADC = 'cpu/br23/adc_api.c'
+patch(ADC, 'static u8 cur_ch = 0;\n',
+      'static u8 cur_ch = 0;\n'
+      '#ifdef CONFIG_GAMEPAD_FW   /* firmware/sdk/patch_sdk.py */\n'
+      '#define GP_BURST_MAX 4\n'
+      'static u32 gp_burst_ch[GP_BURST_MAX];\n'
+      'static u8 gp_burst_n;\n'
+      'static volatile u8 gp_burst_i = 0xff;           /* the channel converting now, 0xff: none */\n'
+      'static volatile u32 gp_burst_sum[GP_BURST_MAX], gp_burst_cnt;\n'
+      'static u16 gp_burst_last[GP_BURST_MAX];\n'
+      'static void adc_scan_sdk(void);\n'
+      'static void gp_burst_start(u32 ch)\n'
+      '{\n'
+      '    u32 con = 0;\n'
+      '    SFR(con, 0, 3, 0b110);                     /* as adc_sample */\n'
+      '    con |= (0xf << 12) | BIT(3) | BIT(6) | BIT(5);\n'
+      '    SFR(con, 8, 4, ch & 0xf);\n'
+      '    JL_ADC->CON = con;\n'
+      '    JL_ADC->CON |= BIT(4);\n'
+      '    JL_ADC->CON |= BIT(6);\n'
+      '}\n'
+      'void gp_adc_burst_set(const u32 *ch, int n)\n'
+      '{\n'
+      '    n = n > GP_BURST_MAX ? GP_BURST_MAX : n;\n'
+      '    for (int i = 0; i < n; i++) {\n'
+      '        gp_burst_ch[i] = ch[i];\n'
+      '    }\n'
+      '    gp_burst_n = n;\n'
+      '}\n'
+      '/* The mean of each channel over the bursts since the last call (the last\n'
+      ' * values if none came); returns the number of bursts. */\n'
+      'int gp_adc_burst_take(u16 *out)\n'
+      '{\n'
+      '    u32 sum[GP_BURST_MAX], cnt;\n'
+      '    local_irq_disable();\n'
+      '    cnt = gp_burst_cnt;\n'
+      '    for (int i = 0; i < GP_BURST_MAX; i++) {\n'
+      '        sum[i] = gp_burst_sum[i];\n'
+      '        gp_burst_sum[i] = 0;\n'
+      '    }\n'
+      '    gp_burst_cnt = 0;\n'
+      '    local_irq_enable();\n'
+      '    for (int i = 0; i < gp_burst_n; i++) {\n'
+      '        if (cnt) {\n'
+      '            gp_burst_last[i] = (sum[i] + cnt / 2) / cnt;\n'
+      '        }\n'
+      '        out[i] = gp_burst_last[i];\n'
+      '    }\n'
+      '    return cnt;\n'
+      '}\n'
+      '#endif\n',
+      'stick burst: state and API')
+patch(ADC, '    _adc_res = JL_ADC->RES;\n\n    u32 ch;\n',
+      '#ifdef CONFIG_GAMEPAD_FW\n'
+      '    if (gp_burst_i != 0xff) {                  /* a stick burst: the SDK\'s _adc_res stays */\n'
+      '        u8 i = gp_burst_i;\n'
+      '        gp_burst_sum[i] += JL_ADC->RES;\n'
+      '        local_irq_disable();\n'
+      '        JL_ADC->CON = BIT(6);\n'
+      '        JL_ADC->CON = 0;\n'
+      '        if (++i < gp_burst_n) {\n'
+      '            gp_burst_i = i;\n'
+      '            gp_burst_start(gp_burst_ch[i]);\n'
+      '            local_irq_enable();\n'
+      '            return;\n'
+      '        }\n'
+      '        gp_burst_i = 0xff;\n'
+      '        gp_burst_cnt++;\n'
+      '        local_irq_enable();\n'
+      '        adc_scan_sdk();                         /* the SDK\'s step of this scan */\n'
+      '        return;\n'
+      '    }\n'
+      '#endif\n'
+      '    _adc_res = JL_ADC->RES;\n\n    u32 ch;\n',
+      'stick burst: chained in the ADC interrupt')
+patch(ADC, 'void adc_scan(void *priv)\n{\n',
+      '#ifdef CONFIG_GAMEPAD_FW\n'
+      'void adc_scan(void *priv)\n'
+      '{\n'
+      '    if (gp_burst_n && gp_burst_i == 0xff && adc_queue[ADC_MAX_CH].ch == (u32) - 1 &&\n'
+      '        !(JL_ADC->CON & BIT(4))) {\n'
+      '        gp_burst_i = 0;\n'
+      '        gp_burst_start(gp_burst_ch[0]);\n'
+      '        return;                                 /* the SDK\'s step follows the burst */\n'
+      '    }\n'
+      '    adc_scan_sdk();\n'
+      '}\n'
+      'static void adc_scan_sdk(void)\n'
+      '#else\n'
+      'void adc_scan(void *priv)\n'
+      '#endif\n'
+      '{\n',
+      'stick burst: started by the 2 ms scan')
+
 # --- the receiver searches for a pad to pair (inquiry): apps/hid builds the
 #     library with inquiry off (spp_and_le turns it on with its emitter) ----
 patch('apps/hid/config/lib_profile_config.c',

@@ -165,7 +165,7 @@ const struct gp_board_info gp_board_info = {
         .gamepad_type = 3,              /* SDL_GAMEPAD_TYPE_XBOXONE */
         .face_style = 0x20,             /* ABXY */
         .accel_g = 4,
-        .gyro_dps = 2048,
+        .gyro_dps = 2048,               /* 16 per dps after nova_imu.c rescales the part's 16.4 */
         .button_mask = { 0xff, 0x3f, 0x0f, 0x00 },   /* ABXY + d-pad; L3 R3 LB RB LT RT; Start Back Guide Capture */
     },
     /* Eight RGB LEDs on one chain; which is where is open: slot 0 as Home,
@@ -252,10 +252,12 @@ u32 gp_board_buttons(void)
  * and roughly +-350 counts of travel, and learns the rest of it (the core's
  * calibration stores it). Directions: NOVA_INVERT, bit per axis LX LY RX RY.
  *
- * Latency: the SDK's ADC scan converts one channel every 2 ms, round robin
- * over every channel added (4 sticks, the battery and the reference), so a
- * stick value can be up to ~12 ms old. Fine for bring-up; a board-owned ADC
- * sequence for the four sticks is the planned latency fix. */
+ * Latency: the SDK's ADC scan (every 2 ms) first converts the four sticks
+ * back to back (~1 ms, chained in the ADC interrupt: firmware/sdk/
+ * patch_sdk.py "stick burst"), then its own one channel (battery, ...).
+ * Each report takes the mean of the bursts since the one before (one or
+ * two), so a stick value is at most ~3 ms old. Before, the sticks went
+ * round with the SDK's other channels: up to ~12 ms. */
 #define NOVA_INVERT          0x0
 /* Up on the Nova's Y sensors reads positive; the core (SDL's way) wants up
  * negative (checked 2026-12-16 over SInput: both Y axes were upside down).
@@ -267,26 +269,32 @@ static const struct stick_axis_cfg nova_stick_cfg = {
      * Measured 2026-12-16: 159-190 counts each way on every axis; with 350
      * a full push read ~0.56. */
     .span0 = 170, .margin = 25, .lo = 150, .hi = 873, .still = 20, .recentre = 16,
-    .avg = 2,
+    .avg = 1,                           /* the bursts' mean is the smoothing */
 };
 static struct stick_axis nova_axes[4];
 static u16 nova_stick_raw[4];
 static u8 nova_stick_ok;
+static u16 nova_burst[4];               /* this report's stick values (the bursts' mean) */
+extern void gp_adc_burst_set(const u32 *ch, int n);
+extern int gp_adc_burst_take(u16 *out);
 
 static void nova_sticks_init(void)
 {
     static const char *const name[4] = { "LX", "LY", "RX", "RY" };
     for (int i = 0; i < 4; i++) {
         stick_axis_init(&nova_axes[i], name[i], &nova_stick_cfg);
-        adc_add_sample_ch(nova_stick_ch[i]);
     }
+    gp_adc_burst_set(nova_stick_ch, 4);
 }
 
 static int nova_axis(int i, u32 buttons)
 {
-    u16 v = adc_get_value(nova_stick_ch[i]);
+    if (i == 0) {
+        gp_adc_burst_take(nova_burst);                   /* once per report, for all four */
+    }
+    u16 v = nova_burst[i];
     if (v <= 1) {
-        return 0;                                        /* not sampled yet (a new channel starts at 1) */
+        return 0;                                        /* not sampled yet */
     }
     if (NOVA_INVERT & BIT(i)) {
         v = 1023 - v;
