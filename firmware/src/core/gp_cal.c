@@ -1,5 +1,6 @@
 /* gp_cal.c: see gp_cal.h. */
 #include "system/includes.h"
+#include "app_config.h"                  /* the board config: GP_CAL_STICK_MIN */
 #include "gamepad.h"
 #include "gp_motion.h"
 #include "gp_config.h"
@@ -16,7 +17,9 @@
 #define CAL_STICK_BAND      600         /* raw, max - min while resting (the chip's noise ~+-50) */
 #define CAL_TRIG_BAND       8           /* ADC counts */
 #define CAL_GYRO_BAND       48          /* raw gyro (3 dps): resting in the hand is fine here */
+#ifndef GP_CAL_STICK_MIN                  /* a board's own (the Nova: 10-bit ADC sticks) */
 #define GP_CAL_STICK_MIN    6000        /* raw travel each way (C2 full swing ~10000-12500) */
+#endif
 #define GP_CAL_TRIG_MIN     200         /* ADC counts (C2 full travel ~470) */
 
 struct cal_record {

@@ -20,6 +20,7 @@
 #define GP_PNP_PID          0x10C6              /* as the T4n Lite: the Pad Pal app looks for this */
 #define GP_PNP_VERSION      0x0100
 #define GP_BATTERY_ADC_CH   AD_CH_VBAT          /* Nova: the SDK's battery check: the chip's own VBAT ... */
+#define GP_CAL_STICK_MIN    100                 /* Nova: 10-bit ADC sticks, ~160-190 counts each way (2026-12-16) */
 #define GP_BATTERY_DIVIDER  4                   /* ... through the chip's internal 1:4 divider */
 #define WS2812_SPI          JL_SPI2             /* Nova: the RGB chain is on SPI2 DO = PB10 (board_nova.c) */
 #define WS2812_ORDER_RGB                        /* Nova: R G B on the wire (green sent as GRB lit red, 2026-12-15) */

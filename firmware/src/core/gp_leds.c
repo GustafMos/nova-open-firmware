@@ -161,9 +161,18 @@ void gp_leds_set_player(u8 player)
     gp_leds_update();
 }
 
+/* A host's colours at the owner's brightness (led_brightness): Steam sets
+ * full-power colours, blinding on a desk (2026-12-16, the Nova). */
+static void gp_leds_dim(u8 *dst, const u8 *src, int n)
+{
+    for (int k = 0; k < n; k++) {
+        dst[k] = src[k] * gp_settings.led_brightness / 100;
+    }
+}
+
 void gp_leds_set_host_rgb(const u8 *rgb)
 {
-    memcpy(gp_host_rgb, rgb, 3);
+    gp_leds_dim(gp_host_rgb, rgb, 3);
     gp_host_set = 1;
     gp_per_led_on = PER_LED_OFF;
     gp_leds_update();
@@ -171,7 +180,7 @@ void gp_leds_set_host_rgb(const u8 *rgb)
 
 void gp_leds_set_per_led(const u8 *rgb8, u8 incl_players)
 {
-    memcpy(gp_per_led, rgb8, sizeof(gp_per_led));
+    gp_leds_dim(&gp_per_led[0][0], rgb8, sizeof(gp_per_led));
     gp_per_led_on = incl_players ? PER_LED_ALL : PER_LED_BUT_PLAYERS;
     gp_leds_update();
 }

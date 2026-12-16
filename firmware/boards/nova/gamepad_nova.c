@@ -219,7 +219,10 @@ u32 gp_board_buttons(void)
 #define NOVA_INVERT          0x0
 static const u32 nova_stick_ch[4] = { NOVA_LX_CH, NOVA_LY_CH, NOVA_RX_CH, NOVA_RY_CH };
 static const struct stick_axis_cfg nova_stick_cfg = {
-    .span0 = 350, .margin = 25, .lo = 150, .hi = 873, .still = 20, .recentre = 16,
+    /* span0: the travel assumed until a bigger one is seen or calibrated.
+     * Measured 2026-12-16: 159-190 counts each way on every axis; with 350
+     * a full push read ~0.56. */
+    .span0 = 170, .margin = 25, .lo = 150, .hi = 873, .still = 20, .recentre = 16,
     .avg = 2,
 };
 static struct stick_axis nova_axes[4];
