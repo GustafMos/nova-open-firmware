@@ -54,6 +54,7 @@ void gp_power_off(const char *why)
     }
     gp_powering_off = 1;
     gp_log("power off: %s", why);
+    gp_board_power_note(why);                            /* the next boot knows this was a real off */
     gp_core_tick_stop();                                 /* no more reports, IMU or UART work */
     gp_rumble_stop();
     gp_settings_flush();

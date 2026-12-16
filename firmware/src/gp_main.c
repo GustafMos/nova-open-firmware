@@ -52,6 +52,10 @@ static void gp_boot_check(void *priv)
     }
 }
 
+__attribute__((weak)) void gp_board_power_note(const char *why)
+{
+}
+
 /* Boards without a check: every start is a real one. */
 __attribute__((weak)) int gp_board_spurious_wake(void)
 {

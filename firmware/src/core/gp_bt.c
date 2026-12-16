@@ -673,8 +673,9 @@ static void gp_bt_hid_retry(u8 connected)
         gp_log("ACL without HID: HID connect, try %d", tries);
         user_send_cmd_prepare(USER_CTRL_HID_CONN, 0, NULL);
     } else {
-        gp_log("ACL without HID: dropping the link");
+        gp_log("ACL without HID: dropping the link, then reconnecting");
         user_send_cmd_prepare(USER_CTRL_DISCONNECTION_HCI, 0, NULL);
+        gp_recover_reconnect = 1;                        /* else it sat unconnected, breathing (2026-12-16, after a reset) */
         tries = 0;
     }
 }

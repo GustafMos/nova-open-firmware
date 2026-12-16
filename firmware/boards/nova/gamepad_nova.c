@@ -14,6 +14,7 @@
 #include "asm/mcpwm.h"
 #include "asm/power/p33.h"
 #include "asm/charge.h"
+#include "syscfg_id.h"
 #include "nova_pins.h"
 #include "gamepad.h"
 #include "gp_log.h"
@@ -595,9 +596,90 @@ int gp_board_woken_by_usb_only(void)
  * straight back off. A cable (flashing, charging) always lets it start. */
 #define NOVA_WAKE_HOME_MS    500
 
+/* ---- Power record: why the last run ended, kept in flash (VM id
+ * NOVA_PWR_VM, after Switch mode's bonds). gp_power_off marks a clean off
+ * (gp_board_power_note); every boot reads it and starts a new one. A run
+ * that ended without one (a reset: watchdog, crash, brown-out) isn't a
+ * "stray wake" to send back off: on battery the pad went off a second into
+ * a game with rumble (2026-12-16), while the reset itself was the fault.
+ * The log shows the last run, and the last unexpected reset, at boot. */
+#define NOVA_PWR_VM          250
+#define NOVA_PWR_MAGIC       0xA7
+struct nova_pwr_rec {
+    u8 magic, clean_off, rst_src, wkup_pnd;     /* this run's start (P33 regs) */
+    u8 por_src, resets, bad_rst_src, bad_por_src;   /* resets: unexpected ones so far */
+    u32 jl_rst, bad_jl_rst;                     /* JL_RST->SRC at the start of this run / of the bad one */
+    u16 off_mv, bad_mv;                         /* battery at the clean off / at the bad boot */
+    char why[12];                               /* gp_power_off's reason */
+};
+extern u8 power_reset_src;                      /* cpu/br23/setup.c */
+static struct nova_pwr_rec nova_pwr;
+static u8 nova_pwr_last_clean = 1;              /* no record yet: as before */
+static u8 nova_pwr_done;
+
+static void nova_pwr_boot(void)
+{
+    if (nova_pwr_done) {
+        return;
+    }
+    nova_pwr_done = 1;
+    struct nova_pwr_rec r;
+    int ok = syscfg_read(NOVA_PWR_VM, &r, sizeof(r)) == sizeof(r) && r.magic == NOVA_PWR_MAGIC;
+    if (!ok) {
+        memset(&r, 0, sizeof(r));
+        r.clean_off = 1;
+    }
+    r.why[sizeof(r.why) - 1] = 0;
+    u32 jl = JL_RST->SRC;
+    gp_log("power: last run (rst %02x wk %02x por %02x src %08x) ended %s%s, %u mV",
+           r.rst_src, r.wkup_pnd, r.por_src, (unsigned)r.jl_rst,
+           !ok ? "unknown (no record)" : r.clean_off ? "with power off: " : "WITHOUT a power off (reset)",
+           ok && r.clean_off ? r.why : "", r.off_mv);
+    gp_log("power: this boot rst %02x wk %02x por %02x src %08x home %u 5V %u",
+           nova_boot_rst_src, nova_boot_wkup_pnd, power_reset_src, (unsigned)jl, nova_boot_home,
+           LDO5V_DET_GET() ? 1 : 0);
+    nova_pwr_last_clean = !ok || r.clean_off;
+    if (!nova_pwr_last_clean) {
+        r.resets++;
+        r.bad_rst_src = nova_boot_rst_src;
+        r.bad_por_src = power_reset_src;
+        r.bad_jl_rst = jl;
+        r.bad_mv = battery_adc_mv();
+    }
+    if (r.resets) {
+        gp_log("power: %u unexpected resets so far; last: rst %02x por %02x src %08x, %u mV",
+               r.resets, r.bad_rst_src, r.bad_por_src, (unsigned)r.bad_jl_rst, r.bad_mv);
+    }
+    r.magic = NOVA_PWR_MAGIC;
+    r.clean_off = 0;
+    r.rst_src = nova_boot_rst_src;
+    r.wkup_pnd = nova_boot_wkup_pnd;
+    r.por_src = power_reset_src;
+    r.jl_rst = jl;
+    r.off_mv = 0;
+    memset(r.why, 0, sizeof(r.why));
+    nova_pwr = r;
+    syscfg_write(NOVA_PWR_VM, &nova_pwr, sizeof(nova_pwr));
+}
+
+/* gp_power_off, before the soft-off: a clean end of this run. */
+void gp_board_power_note(const char *why)
+{
+    nova_pwr_boot();
+    nova_pwr.clean_off = 1;
+    nova_pwr.off_mv = battery_adc_mv();
+    strncpy(nova_pwr.why, why, sizeof(nova_pwr.why) - 1);
+    syscfg_write(NOVA_PWR_VM, &nova_pwr, sizeof(nova_pwr));
+}
+
 int gp_board_spurious_wake(void)
 {
+    nova_pwr_boot();
     if (LDO5V_DET_GET() || nova_boot_home) {
+        return 0;
+    }
+    if (!nova_pwr_last_clean) {
+        gp_log("boot: the last run ended in a reset, not a power off: starting");
         return 0;
     }
     for (int t = 0; t < NOVA_WAKE_HOME_MS; t += 10) {

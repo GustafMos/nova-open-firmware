@@ -761,7 +761,10 @@ void board_power_init(void)
     power_param.vddiom_lev = LDO5V_DET_GET() ? VDDIOM_VOL_32V : VDDIOM_VOL_28V;
     power_init(&power_param);
 
-    gpio_longpress_pin0_reset_config(IO_PORTB_01, 1, 0);   /* Nova: boot config RESET = PB01_00_1, time 0: off (PB01 is LX) */
+    /* The stock boot config arms the long-press reset on PB01 (RESET = PB01_00_1), and PB01 is LX:
+     * time 0 turns it off. It was called with time 1 (1 s, falling edge): holding the left stick
+     * to the left for a second reset the chip (2026-12-16: "flick the left stick, it disconnects"). */
+    gpio_longpress_pin0_reset_config(IO_PORTB_01, 0, 0);
     /* That call leaves PB01 a digital input with a pull, which held LX at
      * ~986 of 1023 (2026-12-15): back to analog, no pulls. */
     gpio_set_pull_up(NOVA_LX, 0);
