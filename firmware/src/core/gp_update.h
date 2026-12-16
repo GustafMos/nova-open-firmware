@@ -8,7 +8,7 @@
  * leaves it as it was, and only a verified image gets the boot info.
  *
  * Client side, one request at a time (gp_config.h):
- *   UPD_BEGIN size32                -> status (ERR_VALUE: doesn't fit)
+ *   UPD_BEGIN size32                -> status; then STATUS until RECV (ERR: doesn't fit)
  *   UPD_DATA  offset32 len8 data    -> received32; BUSY: send it again soon,
  *                                      ERR_STATE + received32: resend from there
  *   UPD_END                         -> the rest is written, then verified and
@@ -21,10 +21,10 @@
 
 #include "typedef.h"
 
-#define GP_UPD_DATA_MAX     40          /* bytes of data in one UPD_DATA */
+#define GP_UPD_DATA_MAX     39          /* bytes of data in one UPD_DATA (47-byte request: 3 + offset 4 + count 1) */
 
 enum gp_upd_state {
-    GP_UPD_IDLE, GP_UPD_RECV, GP_UPD_FLUSH, GP_UPD_VERIFY, GP_UPD_BURN, GP_UPD_DONE, GP_UPD_ERR,
+    GP_UPD_IDLE, GP_UPD_INIT, GP_UPD_RECV, GP_UPD_FLUSH, GP_UPD_VERIFY, GP_UPD_BURN, GP_UPD_DONE, GP_UPD_ERR,
 };
 
 u8   gp_update_op(u8 op, const u8 *a, int alen, u8 *out);   /* poll context: BEGIN, END, STATUS, ABORT */

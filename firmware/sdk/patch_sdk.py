@@ -93,7 +93,7 @@ if define not in s:
 #     of its own after it (the heap starts after the overlays, after this) --
 patch('cpu/br23/sdk_ld.c',
       '\toverlay_begin = .;\n    #include "app_overlay.ld"\n',
-      '#ifdef CONFIG_DONGLE_FW   /* receiver: RAM startup does not clear (firmware/sdk/patch_sdk.py) */\n'
+      '#if defined(CONFIG_DONGLE_FW) || defined(CONFIG_GAMEPAD_FW)   /* RAM startup does not clear (firmware/sdk/patch_sdk.py) */\n'
       '    .dg_noinit (NOLOAD) : ALIGN(4)\n'
       '    {\n'
       '        *(.dg_noinit)\n'
@@ -168,6 +168,62 @@ patch('apps/common/update/update.c',
       '#endif\n'
       '    return ret;\n}\n',
       'receiver mark 2 (update_result_get done)')
+
+# --- the SDK's printf / log_print / assert into the gamepad's USB log
+#     (core/gp_log.c gp_sdk_vlog): with CONFIG_DEBUG_ENABLE off they were
+#     empty, and an assert reset the chip without a word ---------------------
+DBG = 'apps/common/debug/debug.c'
+patch(DBG, '#ifndef CONFIG_DEBUG_ENABLE\n',
+      '#ifndef CONFIG_DEBUG_ENABLE\n'
+      '#ifdef CONFIG_GAMEPAD_FW   /* firmware/sdk/patch_sdk.py */\n'
+      '#include <stdarg.h>\n'
+      'extern void gp_sdk_vlog(int level, const char *tag, const char *fmt, va_list ap);\n'
+      '#endif\n',
+      'SDK printf into the gamepad log: declaration')
+patch(DBG, 'int printf(const char *format, ...)\n{\n    return 0;\n}\n',
+      'int printf(const char *format, ...)\n{\n'
+      '#ifdef CONFIG_GAMEPAD_FW\n'
+      '    va_list ap;\n    va_start(ap, format);\n    gp_sdk_vlog(0, 0, format, ap);\n    va_end(ap);\n'
+      '#endif\n'
+      '    return 0;\n}\n',
+      'SDK printf into the gamepad log')
+patch(DBG, 'void log_print(int level, const char *tag, const char *format, ...)\n{\n\n}\n',
+      'void log_print(int level, const char *tag, const char *format, ...)\n{\n'
+      '#ifdef CONFIG_GAMEPAD_FW\n'
+      '    va_list ap;\n    va_start(ap, format);\n    gp_sdk_vlog(level, tag, format, ap);\n    va_end(ap);\n'
+      '#endif\n'
+      '}\n',
+      'SDK log_print into the gamepad log')
+patch(DBG, 'int assert_printf(const char *format, ...)\n{\n    cpu_assert_debug();\n',
+      'int assert_printf(const char *format, ...)\n{\n'
+      '#ifdef CONFIG_GAMEPAD_FW\n'
+      '    va_list ap;\n    va_start(ap, format);\n    gp_sdk_vlog(-1, 0, format, ap);\n    va_end(ap);\n'
+      '#endif\n'
+      '    cpu_assert_debug();\n',
+      'SDK asserts into the gamepad log')
+
+# --- the update library's info / debug messages on (they reach the log
+#     only while core/gp_log.c's gp_sdk_log_on: during an update) -----------
+for lvl in ('i', 'd'):
+    patch('apps/hid/config/lib_update_config.c',
+          f'const char log_tag_const_{lvl}_UPDATE AT(.LOG_TAG_CONST) = LIB_DEBUG &  FALSE;\n',
+          '#ifdef CONFIG_GAMEPAD_FW   /* firmware/sdk/patch_sdk.py */\n'
+          f'const char log_tag_const_{lvl}_UPDATE AT(.LOG_TAG_CONST) = 1;\n'
+          '#else\n'
+          f'const char log_tag_const_{lvl}_UPDATE AT(.LOG_TAG_CONST) = LIB_DEBUG &  FALSE;\n'
+          '#endif\n',
+          f'update library log level {lvl} on')
+
+# --- the dual-bank update library (core/gp_update.c) runs its writes in a
+#     task named "dw_update" (spp_and_le has it; apps/hid doesn't): without
+#     a task_info_table entry, task_create fails and the chip resets ---------
+patch('apps/hid/app_main.c',
+      '    {"update",\t\t\t\t1,\t   0,   512,   0    },\n',
+      '    {"update",\t\t\t\t1,\t   0,   512,   0    },\n'
+      '#ifdef CONFIG_GAMEPAD_FW   /* firmware/sdk/patch_sdk.py */\n'
+      '    {"dw_update",           2,     0,   256,   128  },\n'
+      '#endif\n',
+      'dw_update task for Bluetooth firmware updates')
 
 # --- the receiver searches for a pad to pair (inquiry): apps/hid builds the
 #     library with inquiry off (spp_and_le turns it on with its emitter) ----

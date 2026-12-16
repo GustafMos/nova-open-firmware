@@ -3,9 +3,11 @@
 
   python3 tools/nova/nova_mkupdate.py firmware/build/nova_slotA.bin firmware/build/nova_update.bin
 
-The update is the bank image itself: the bank's directory head (32 B) and its
-area, up to the area's end (the rest of slot A is 0xFF padding). The pad
-writes it into its other flash bank and checks it there (src/core/gp_update.h).
+The update is the bank's area as it sits in flash (encrypted with the chip
+key), without slot A's 32-byte bank head in front and without the 0xFF
+padding after it: the same layout as GameSir's own update files (ota.bin).
+The pad's update library writes it into the other flash bank, checks it there
+and writes that bank's head itself (src/core/gp_update.h).
 """
 import os
 import sys
@@ -18,9 +20,9 @@ import nova_stockboot as nb  # noqa: E402
 def main(src, out):
     img = open(src, 'rb').read()
     size, app = nb.check_slota(img)
-    upd = img[:32 + size]
+    upd = img[32:32 + size]
     open(out, 'wb').write(upd)
-    print('update: %d bytes (bank head + area %#x, app.bin %#x) -> %s' % (len(upd), size, app, out))
+    print('update: %d bytes (the bank area, app.bin %#x) -> %s' % (len(upd), app, out))
 
 
 if __name__ == '__main__':

@@ -25,8 +25,19 @@
 #define GP_LOG_LINE     208
 #define GP_LOG_FLUSH_MS 20
 
-static u8 gp_log_ring[GP_LOG_SIZE];
-static volatile u32 gp_log_head, gp_log_tail;   /* free-running byte counts */
+/* The ring is in RAM that startup doesn't clear (.dg_noinit, firmware/sdk/
+ * patch_sdk.py): lines a crash kept from going out (an exception's dump,
+ * the last words before a reset) come out after the restart. */
+#define GP_LOG_MAGIC    0x4C4F4721
+static struct {
+    u32 magic, magic2;
+    volatile u32 head, tail;                    /* free-running byte counts */
+    u8 ring[GP_LOG_SIZE];
+} gp_log_nv __attribute__((section(".dg_noinit")));
+#define gp_log_ring     gp_log_nv.ring
+#define gp_log_head     gp_log_nv.head
+#define gp_log_tail     gp_log_nv.tail
+static u8 gp_log_checked;                       /* this boot looked at the kept ring */
 static volatile u32 gp_log_dropped;             /* lines dropped to make room */
 static volatile s8 gp_log_usb = -1;             /* USB id while the device is up */
 static volatile u8 gp_log_rx;                   /* the host sent something */
@@ -35,9 +46,28 @@ volatile u8 gp_hang_count;
 extern void cpu_reset(void);
 extern unsigned long jiffies_msec(void);
 
+static void gp_log_check(void)
+{
+    gp_log_checked = 1;
+    u32 n = gp_log_head - gp_log_tail;
+    if (gp_log_nv.magic != GP_LOG_MAGIC || gp_log_nv.magic2 != ~GP_LOG_MAGIC || n > GP_LOG_SIZE) {
+        gp_log_head = gp_log_tail = 0;          /* power-on: nothing kept */
+        gp_log_nv.magic = GP_LOG_MAGIC;
+        gp_log_nv.magic2 = ~GP_LOG_MAGIC;
+    } else if (n) {
+        gp_log_checked = 2;                     /* lines from the last run that never went out */
+    }
+}
+
 void gp_log(const char *fmt, ...)
 {
     char line[GP_LOG_LINE];
+    if (!gp_log_checked) {
+        gp_log_check();
+        if (gp_log_checked == 2) {
+            gp_log("log: the lines above are from before the last reset (they never went out)");
+        }
+    }
     u32 ms = jiffies_msec();
     snprintf(line, sizeof(line), "%5u.%03u ", (unsigned)(ms / 1000), (unsigned)(ms % 1000));
     u32 n = strlen(line);
@@ -273,8 +303,31 @@ void gp_log_usb_attach(int usb_id)
     gp_log_usb = usb_id;
 }
 
+/* The SDK's printf / log_print / assert (apps/common/debug/debug.c, patched by
+ * firmware/sdk/patch_sdk.py): into this log. printf and log_print only while
+ * gp_sdk_log_on (they are many); an assert always, then a moment for the log
+ * to get out before the SDK resets the chip. */
+volatile u8 gp_sdk_log_on;
+
+void gp_sdk_vlog(int level, const char *tag, const char *fmt, va_list ap)
+{
+    if (!gp_sdk_log_on && level >= 0) {
+        return;
+    }
+    char t[GP_LOG_LINE - 24];
+    vsnprintf(t, sizeof(t), fmt, ap);
+    gp_log("%s%s: %s", level < 0 ? "ASSERT " : "", tag ? tag : "sdk", t);
+    if (level < 0) {
+        for (u32 ms = jiffies_msec(); jiffies_msec() - ms < 300;) {
+            os_time_dly(1);
+        }
+    }
+}
+
 #else
 volatile u8 gp_hang_count;
+volatile u8 gp_sdk_log_on;
+void gp_sdk_vlog(int level, const char *tag, const char *fmt, va_list ap) {}
 void gp_log(const char *fmt, ...) {}
 void gp_log_init(void) {}
 void gp_log_usb_attach(int usb_id) {}

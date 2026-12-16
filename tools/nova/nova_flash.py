@@ -16,8 +16,11 @@ Options: --tool DIR (jl-uboot-tool), --backups DIR (default: ./backups next to t
 
 Put the pad in its loader first: pad off and unplugged, hold L3 (press the left
 stick in), plug the cable in, keep holding ~5 s. The lights stay dark.
-Only 0x3000..0x7E000 is ever written: the pad's header, uboot, isd_config,
-calibration (VM), pairing data and MAC are left as they are.
+Only 0x3000..0x7E000 is ever written, plus (when slot B holds a firmware) the
+first 4 KB of slot B is erased: the pad boots the newer of its two banks, and a
+Bluetooth update (tools/nova/nova_btupdate.ps1) may have left the newer one in
+slot B. The pad's header, uboot, isd_config, calibration (VM), pairing data and
+MAC are left as they are.
 """
 import argparse
 import datetime
@@ -94,6 +97,9 @@ class Pad:
         finally:
             os.remove(path)
 
+    def erase(self, addr, length):
+        self.run('erase %#x %#x' % (addr, length))
+
     def reset(self):
         try:
             self.run('reset')
@@ -117,8 +123,8 @@ def backup(pad, outdir):
         die('this does NOT look like a GameSir Nova (T4n): %s\nNothing was written.' % e)
     ok, _ = nv.entry(a, SLOT_B)
     if ok:
-        print('note: slot B holds a firmware too (an official update was installed); the pad may keep '
-              'booting it. If nothing changes after flashing, tell the project.')
+        print('note: slot B holds a firmware too (from a Bluetooth or official update); it is set aside '
+              'after the write, so the pad boots what you flash')
     return name, a
 
 
@@ -128,7 +134,16 @@ def write_slot(pad, img):
     print('Reading it back ...')
     if pad.read(SLOT_A, SLOT_LEN) != img:
         die('VERIFY FAILED: the pad is still in its loader and was NOT restarted. Run the same thing again.')
-    print('WRITE VERIFIED. Restarting the pad ...')
+    print('WRITE VERIFIED.')
+    ok, _ = nv.entry(pad.read(SLOT_B, 32), 0)
+    if ok:
+        # The pad boots the newer of its two banks; slot B's may be newer (a
+        # Bluetooth update): erase its head so slot A, just written, is the one.
+        print('Setting aside the firmware in slot B (erasing its first 4 KB) ...')
+        pad.erase(SLOT_B, 0x1000)
+        if pad.read(SLOT_B, 32) != b'\xff' * 32:
+            die('slot B did not erase; the pad may keep booting it. Run the same thing again.')
+    print('Restarting the pad ...')
     pad.reset()
 
 

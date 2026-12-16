@@ -96,6 +96,11 @@ payload is as for `0`).
 | `0x13` | CAL_CANCEL | – | – |
 | `0x14` | CAL_CLEAR | parts u8 | stored parts u8 |
 | `0x15` | CAL_GET | – | see Calibration |
+| `0x30` | UPD_BEGIN | size u32 | – (the pad prepares the other flash bank: poll UPD_STATUS until state 2) |
+| `0x31` | UPD_DATA | offset u32, count u8 (≤ 39), data | received u32 (the next offset it wants) |
+| `0x32` | UPD_END | – | – (status 4 + received u32 while data is missing) |
+| `0x33` | UPD_STATUS | – | state u8, received u32, written u32, error u8, size u32 |
+| `0x34` | UPD_ABORT | – | – |
 
 INFO reply payload:
 
@@ -191,8 +196,31 @@ value); gyro bias X Y Z (s16).
 CAL_GET payload: stored parts u8; per stick axis: centre, travel up,
 travel down (u16); per trigger: rest, travel (u16); gyro bias X Y Z (s16).
 
-## Not yet
+## Firmware update
 
-Firmware update from a client: BOOTLOADER is the first step, the image
-itself still goes through `fw-re/jlflash.sh` (browsers can't reach the
-bootloader: it is a USB mass-storage device; `docs/plan.md` 3.4).
+Boards with two flash banks (the Nova: `CONFIG_DOUBLE_BANK_ENABLE`) take a
+new firmware over this protocol, over Bluetooth or USB, while they run:
+the data goes into the bank they are not running from, the SDK's dual-bank
+library checks it there, and only then switches the boot over and restarts.
+A failed or interrupted update leaves the running firmware as it is.
+
+The update file is the bank's area as it sits in flash, encrypted with the
+chip key (`tools/nova/nova_mkupdate.py` makes it from `nova_slotA.bin`;
+GameSir's own `ota.bin` files have the same layout). The client
+(`tools/nova/nova_btupdate.ps1`):
+
+1. UPD_BEGIN with the file size, then UPD_STATUS until state 2 (*receiving*).
+2. UPD_DATA in order, 39 bytes each. The pad answers each packet at once
+   (not from the 50 ms poll) with how far it has got; status 7 means its
+   buffer is full (send again from there), status 4 a packet out of order
+   (send again from the offset in the reply). A client may send several
+   packets before reading the answers.
+3. UPD_END, then UPD_STATUS until state 6 (*done*: it restarts ~1.5 s
+   later into the new firmware) or 7 (*failed*, error in the payload).
+
+States: 0 idle, 1 starting, 2 receiving, 3 writing the rest, 4 checking,
+5 switching, 6 done, 7 failed. Errors: 1 init, 2 too big for the bank,
+10 / 11 flash write, 12 check, 13 / 20 switching.
+
+The cable flasher (`tools/nova/nova_flash.py`) writes slot A; since the pad
+boots the newer bank, it then erases slot B's head when one is there.

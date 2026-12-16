@@ -24,6 +24,9 @@ void gp_log_usb_attach(int usb_id);              /* gp_usb.c: CDC up on usb_id, 
 void gp_log_cfg_request(const u8 *req, int len);
 void gp_log_cfg_reply(const u8 *rep, int len);
 
+/* The SDK's own printf / log_print (gp_sdk_log_on) and asserts (always). */
+extern volatile u8 gp_sdk_log_on;
+
 /* Bounded hardware waits that ran out (each would have hung the chip). */
 extern volatile u8 gp_hang_count;
 
