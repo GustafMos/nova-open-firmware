@@ -122,7 +122,12 @@ JSON
 echo "== $OUT"
 echo "   sha256 ${SHA:0:16}"
 
-if [ "$FLASH" = 1 ]; then
+if [ "$BOARD" = nova ]; then
+  # The Nova is never flashed with jlflash.sh or --flash: its image keeps the
+  # pad's own boot area and only slot A is written (tools/nova/, README).
+  [ "$FLASH" = 0 ] || { echo "error: --flash is not for the Nova: use tools/nova/build.sh and tools/nova/nova_flash.sh" >&2; exit 1; }
+  echo "   Nova: this is NOT the file to flash. Use tools/nova/build.sh BACKUP.bin (README)."
+elif [ "$FLASH" = 1 ]; then
   echo "== flash"
   sudo "$ROOT/fw-re/jlflash.sh" write "$OUT"           # enters the bootloader on the image's device
 else

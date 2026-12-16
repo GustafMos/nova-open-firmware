@@ -49,6 +49,34 @@ CHIPKEY = 0xFFFF
 # it into isd_config: a 32-byte encoding of the number 0xFFFF (jl.py's
 # chipkey_decode), checked below, not code.
 CHIPKEY_BLOCK = bytes.fromhex('203413d65997fa2e6f41768928f01eb81c4bb54aa815520a5af99457570b2e22')
+# A board whose chip has its own key gives it in its layout: "chip_key" and
+# that image's 32-byte "chipkey_block" (hex). The app area is SFC'd with it;
+# set_chip_key checks that the block encodes the key. "chip_key":
+# "from_backup" (the Nova) keeps the key out of this repository: it is read
+# from the pad's own full-flash backup (path in $CHIPKEY_BACKUP), the
+# isd_config chip-key block at "chipkey_block_at".
+
+
+def set_chip_key(layout):
+    global CHIPKEY, CHIPKEY_BLOCK
+    if 'chip_key' not in layout:
+        return
+    if layout['chip_key'] == 'from_backup':
+        path = os.environ.get('CHIPKEY_BACKUP')
+        if not path:
+            sys.exit('error: this board takes its chip key from your own flash backup: set CHIPKEY_BACKUP=/path/to/backup.bin')
+        at = num(layout['chipkey_block_at'])
+        with open(path, 'rb') as f:
+            f.seek(at)
+            CHIPKEY_BLOCK = f.read(32)
+        if len(CHIPKEY_BLOCK) != 32:
+            sys.exit('error: %s is too short for a chip-key block at %#x' % (path, at))
+        CHIPKEY = chipkey_decode(CHIPKEY_BLOCK)
+        return
+    CHIPKEY = num(layout['chip_key'])
+    CHIPKEY_BLOCK = bytes.fromhex(layout['chipkey_block'])
+    if len(CHIPKEY_BLOCK) != 32 or chipkey_decode(CHIPKEY_BLOCK) != CHIPKEY:
+        sys.exit('error: the layout\'s chipkey_block does not encode chip_key %#x' % CHIPKEY)
 # The SDK files that go into our images, as at firmware/sdk/SDK_COMMIT (the
 # tested ones): JieLi's bytes in what we ship. Another hash is an error (the
 # SDK checkout changed under us); SDK_ANY_COMMIT=1 makes it a warning, as in
@@ -138,7 +166,7 @@ def uboot_blob(tools, name):
 
 def isd_config(settings):
     if chipkey_decode(CHIPKEY_BLOCK) != CHIPKEY:
-        raise AssertionError('chip-key block does not encode 0xFFFF')
+        raise AssertionError('chip-key block does not encode %#x' % CHIPKEY)
     out = bytearray(CHIPKEY_BLOCK) + struct.pack('<H', crc16(CHIPKEY_BLOCK))
     for key, val in settings:
         v = val.encode('latin1') if isinstance(val, str) else struct.pack('<I', val)
@@ -171,9 +199,9 @@ def app_area(layout, app, app_addr, cfg):
     return head + bytes(body)
 
 
-def sfc_copy(b, key=CHIPKEY):
+def sfc_copy(b, key=None):
     t = bytearray(b)
-    sfc(t, 0, len(t), 0, key)
+    sfc(t, 0, len(t), 0, CHIPKEY if key is None else key)
     return bytes(t)
 
 
@@ -207,13 +235,15 @@ def build(layout, app, app_addr, tools):
     img[ub_at:ub_at + len(ub)] = ub
     img[isd_at:isd_at + len(isd)] = isd
     appbase = num(layout['dirs'][0]['off'])
-    if isd_at + len(isd) > appbase - 32:
+    single = layout.get('single_bank', False)   # the app area right at app_dir_head, no slot header
+    if isd_at + len(isd) > appbase - (0 if single else 32):
         raise ValueError('isd_config runs into the app area')
     if appbase + len(area_enc) > len(img):
         raise ValueError('app area %#x..%#x past the image end %#x'
                          % (appbase, appbase + len(area_enc), len(img)))
-    dirhead = entry('\xff' * 16, crc16(area), crc16(area_enc), len(area), 0xff, 0xff, 0xffff)   # an all-0xFF name
-    img[appbase - 32:appbase] = enc_copy(dirhead)
+    if not single:
+        dirhead = entry('\xff' * 16, crc16(area), crc16(area_enc), len(area), 0xff, 0xff, 0xffff)   # an all-0xFF name
+        img[appbase - 32:appbase] = enc_copy(dirhead)
     img[appbase:appbase + len(area_enc)] = area_enc
     return bytes(img)
 
@@ -286,6 +316,8 @@ def verify(layout, img, app=None):
         ok = ok and chipkey_decode(img[isd['off']:isd['off'] + 32]) == CHIPKEY
     appbase = tops['app_dir_head']['off']
     a_ok, l2, _ = check_area(img[appbase:], app)
+    if layout.get('single_bank', False):
+        return ok and a_ok, lines + l2
     d = parse_entry(enc_copy(img[appbase - 32:appbase]))
     size = d['size']
     d_ok = d['ok'] and crc16(img[appbase:appbase + size]) == d['off'] and \
@@ -314,6 +346,7 @@ def kind(img):
 def main(argv):
     if len(argv) >= 7 and argv[1] == 'build':
         layout = json.load(open(argv[2]))
+        set_chip_key(layout)
         app = open(argv[3], 'rb').read()
         try:
             img = build(layout, app, int(argv[4], 0), argv[5])
@@ -327,6 +360,7 @@ def main(argv):
         print('VERIFY OK: %s, %d bytes (%s)' % (argv[6], len(img), layout['kind']))
     elif len(argv) >= 4 and argv[1] == 'verify':
         layout = json.load(open(argv[2]))
+        set_chip_key(layout)
         app = open(argv[4], 'rb').read() if len(argv) > 4 else None
         ok, lines = verify(layout, open(argv[3], 'rb').read(), app)
         print('\n'.join(lines))

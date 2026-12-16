@@ -1,170 +1,245 @@
-# GameSir Cyclone 2: open firmware
+# Nova open firmware
 
-Open firmware for the **GameSir Cyclone 2** (C2) controller and its USB
-receiver, built on JieLi's public SDK for the controller's chip (AC695X /
-BR23). It replaces GameSir's firmware entirely; the source is in
-[`firmware/`](firmware/).
+Open-source replacement firmware for the **GameSir Nova (T4n)** controller, plus **Pad Pal** (a settings app
+that runs in your browser) and a **rumble tuner**. It is a port of
+[muhchaudhary/c2-open-firmware](https://github.com/muhchaudhary/c2-open-firmware) (open firmware for the
+GameSir Cyclone 2) to the Nova's hardware, built on JieLi's public, Apache-2.0 SDK.
 
-This is an independent project, not affiliated with or endorsed by GameSir.
-Flashing replaces the controller's firmware: back it up first, and know the
-way back ([Flashing](#flashing)). It works on our controllers, but you flash
-at your own risk.
+> [!CAUTION]
+> **Use at your own risk.** This replaces your controller's firmware. It can **brick your pad**, and doing it
+> voids any warranty. It works on the developer's pad, but nobody can promise it works on yours. You alone are
+> responsible for what happens to your controller.
+>
+> **Not affiliated with GameSir.** This is an independent hobby project. It is not made, endorsed or supported by
+> GameSir or JieLi. "GameSir" and "Nova" are used only to say which hardware this runs on. Don't contact GameSir
+> support about it.
+>
+> **No GameSir code or firmware is in this repository.** You make a backup of your own pad first; the build takes
+> the parts it needs from that backup.
 
-## What it does
+## Only for the GameSir Nova (T4n)
 
-- **Steam mode**: an [SInput](docs/sinput.md) gamepad (`2E8A:10C6`), which SDL
-  and Steam drive natively: every button including both back paddles,
-  analog triggers, gyro and accelerometer, both rumble motors, battery and
-  charging (also as a Linux battery), the host's LED colours and the player
-  number.
-- **Xbox mode**: an Xbox One S pad over Bluetooth, a wired Xbox 360 pad over
-  USB.
-- **DS4 mode**: a DualShock 4 over Bluetooth and USB, for PCs
-  ([`docs/ds4.md`](docs/ds4.md); not a PS4 console, which needs Sony's
-  authentication chip). Tested on Linux over Bluetooth, USB and the
-  receiver, and on Windows 10 through the receiver.
-- **Switch mode**: a Switch Pro Controller over Bluetooth and USB, for the
-  Switch itself and PCs ([`docs/switch.md`](docs/switch.md); no chip
-  needed). Tested on Linux over Bluetooth, USB and the receiver; not yet on
-  a Switch console.
-- **Three ways to connect**, in any mode: Bluetooth to the computer, a
-  USB cable, or the [C2 receiver](docs/dongle.md) running this project's
-  receiver firmware.
-- **Configuration**, saved on the controller: 4 profiles with stick and
-  trigger tuning (dead zones, curves, hair trigger), button remapping and
-  turbo; rumble strength; idle power-off; calibration. From the browser
-  ([`tools/c2cfg.html`](tools/README.md#configuration)) or the command line
-  (`tools/c2cfg.py`), in every mode.
-- Low stick latency (5.5 ms from the stick chip to the report,
-  [`docs/latency.md`](docs/latency.md)), a measured battery curve, the
-  charging dock, a low-battery warning, a USB debug log.
+This firmware is **only** for the GameSir **Nova** (model **T4n**). It is **not** for the Nova **Lite**
+(T4N Lite), the Nova HD, the T4 Pro, the Cyclone 2 or any other pad. Flashing it onto anything else will at best
+fail and at worst brick it. Check all three before you start:
 
-## Getting started
+1. **Sticker** on the back: *Product GameSir-T4n*, *Model GameSir-T4N*, FCC ID *2AF9S-T4N*.
+2. **Bluetooth name** with the stock firmware: turn the pad on with **Capture + Home** (pairing mode). It shows up
+   on your PC or phone as **GameSir-Nova G**.
+3. **Windows Bluetooth manufacturer** (after pairing it once): run this in PowerShell. The Nova shows
+   `0x05D6` (Zhuhai Jieli Technology).
 
-1. **Back up** the controller first (it keeps GameSir's firmware, pairings
-   and calibration): see [Flashing](#flashing).
-2. **Flash** an image: the repository's Releases have tested builds (from
-   0.2.2; [`firmware/images/`](firmware/images/) has the changelog), or
-   [build](firmware/README.md#building-and-flashing) the latest from source.
-3. **Pair** it: power on with Home, hold Home + Capture 3 s for pairing
-   mode, and pair "Cyclone 2 SI" from the computer.
-4. **Configure** it: open [`tools/c2cfg.html`](tools/c2cfg.html) in Chrome
-   or Edge.
+   ```powershell
+   Get-ChildItem HKLM:\SYSTEM\CurrentControlSet\Services\BTHPORT\Parameters\Devices | ForEach-Object { $p = Get-ItemProperty $_.PSPath; if ($p.Name) { [pscustomobject]@{ Name = ([Text.Encoding]::UTF8.GetString($p.Name)).Trim([char]0); Manufacturer = '0x{0:X4}' -f $p.ManufacturerId } } }
+   ```
 
-## Controls
+The tools also check for you: the backup step tells you whether the flash has the Nova's layout, and the flasher
+refuses to write a pad whose boot area doesn't match your backup.
 
-| Combo | Action |
+## What you get
+
+- **Steam / SDL gamepad** ([SInput](docs/sinput.md), shows up as **"Nova SI"**, `2E8A:10C6`): all buttons,
+  both rumble motors, battery and charging. Over Bluetooth or the USB cable.
+- **Other modes** from the upstream core: Xbox, DualShock 4 and Switch Pro (less tested on the Nova).
+- **Lights**: colour, brightness and effects (steady, breathe, rainbow, off), saved on the pad.
+- **Pad Pal** ([`padpal/`](padpal/)): a cute settings app for lights, sticks (dead zones, curves), triggers,
+  buttons (remap, turbo) and the pad's Bluetooth name. No phone app needed.
+- **Rumble tuner** ([`tools/nova/rumble_tuner.html`](tools/nova/rumble_tuner.html)): tune the motors live, play
+  notes on a keyboard, or play MIDI files through the motors.
+- The USB loader stays reachable: **L3 + plug in** works on this firmware too, so you can always flash again or go
+  back to stock.
+
+## Controls (this firmware)
+
+| Combo | What it does |
 |---|---|
 | Home | power on |
-| Home held 5 s | power off (the LEDs go dark; off on release) |
-| Home + Capture held 3 s | pairing mode |
-| Home + Capture tapped, USB cable in | USB input on / off (the cable alone only charges and gives the debug log) |
-| Home + A held 3 s | Steam mode (SInput; stock's HID / Android combo) |
-| Home + X held 3 s | Xbox mode |
-| Home + B held 3 s | DS4 mode |
-| Home + Y held 3 s | Switch mode |
-| Home + M held 3 s | link: Bluetooth ↔ the C2 receiver |
-| M + Up / Down | rumble strength (1 s of rumble at the new level) |
-| M + Left / Right | profile (shown on the player LEDs) |
-| Home + Options, USB in, at power-on or held 2 s | USB bootloader (for flashing) |
+| Home held 3 s | power off (the lights go dark; the pad turns off when you let go) |
+| Home + Capture held 3 s | Bluetooth pairing mode |
+| Home + Capture tapped, cable to a PC | wired gamepad on / off (without it, USB only charges and carries the debug log) |
+| Home + X / Y / A / B held 3 s | mode: Xbox / Switch / Steam / DS4 (the pad restarts in the new mode) |
+| Home + Menu (+) held 2 s, cable in | USB loader (for flashing) |
+| L3 held while plugging in, pad off | USB loader (for flashing) |
 
-**LEDs**: Home breathes while reconnecting and flashes in pairing mode, in
-the mode's colour (Steam yellow, Xbox green, DS4 blue, Switch red: stock's combos and colours); connected, it takes the host's
-colour (Switch mode: red). The player LEDs show the player number in the link's colour
-(Bluetooth blue, USB white, receiver purple). A short red flash on Home
-every 2 s (Switch mode: a short dark blink): battery at 5 %. With USB in and the controller off: the charging
-animation.
+## Tutorial
 
-## Docs
+You need a Windows PC (or Linux), a USB-C data cable, and about an hour the first time. Flashing runs under Linux;
+on Windows that means WSL2.
 
-The firmware:
+### 1. One-time setup (Windows)
 
-- [`firmware/README.md`](firmware/README.md): source layout, building,
-  host tests, adding a pad
-- [`docs/firmware-design.md`](docs/firmware-design.md): how it works, the
-  hardware, what was learned
-- [`docs/config-protocol.md`](docs/config-protocol.md): the configuration
-  protocol
-- [`docs/sinput.md`](docs/sinput.md): SInput as the controller speaks it
-- [`docs/ds4.md`](docs/ds4.md): DS4 mode
-- [`docs/switch.md`](docs/switch.md): Switch mode
-- [`docs/dongle.md`](docs/dongle.md): the C2 receiver
-- [`docs/latency.md`](docs/latency.md): latency measurements
-- [`docs/plan.md`](docs/plan.md): the work plan
-- [`tools/README.md`](tools/README.md): the PC tools
+In PowerShell **as administrator**:
 
-The stock firmware, for reference:
-
-- [`docs/stock-features.md`](docs/stock-features.md): stock features from
-  their strings (PS4/PS5, Switch, audio, EEPROM, test modes, VM map)
-- [`docs/gamesir-connect.md`](docs/gamesir-connect.md): what GameSir's app
-  does with a C2
-- [`docs/reverse-engineering.md`](docs/reverse-engineering.md): how to dump,
-  decrypt, disassemble and trace the stock firmware from your own controller
-
-## Layout
-
-```
-.
-├── firmware/               the firmware: source, boards, build, tests, images
-├── tools/                  PC tools: configuration, debug log, latency, battery
-├── docs/                   design, protocols, receiver, measurements, stock reference
-├── fw-re/                  JieLi image tools, the flasher, reverse-engineering tools
-│   ├── jlflash.sh              Linux flasher (sudo, /dev/sg)
-│   ├── enter_bootloader.py     GameSir's HID command → USB bootloader
-│   ├── mkufw.py  jl.py  flash.py  ufw.py    image tools (the builder is firmware/mkimage.py)
-│   ├── mkelf.py                wraps a stock app.bin in an ELF for objdump (docs/reverse-engineering.md)
-│   ├── get-toolchain.sh        the JieLi toolchain, hash-checked (without Nix; the dev shell has it)
-│   ├── sdk/                    reverse-engineering tools (sdkmatch, pin and register scans)
-│   └── get-uboot-tool.sh       the flasher's engine, kagaimiq's jl-uboot-tool (MIT), pinned (without Nix)
-└── tools/usbkey-mega2560/  the ROM's USB key, for a controller whose firmware doesn't boot
+```powershell
+wsl --install -d Ubuntu
 ```
 
-GameSir's firmware is not in this repository and no build needs it.
-
-## Flashing
-
-`fw-re/jlflash.sh` drives the chip's USB bootloader natively on Linux:
-
-```sh
-sudo fw-re/jlflash.sh write <flash.bin>     # into the bootloader on the image's device (controller or
-                                            # receiver), write, read back, verify, restart
-sudo fw-re/jlflash.sh enter [pad|receiver]  # only enter the bootloader (4c4a:2342)
-sudo IMG_ADDR=0 LEN=0x100000 fw-re/jlflash.sh read c2_full_backup.bin   # whole-chip backup
+```powershell
+winget install usbipd
 ```
 
-It needs two things, both gitignored: kagaimiq's
-[jl-uboot-tool](https://github.com/kagaimiq/jl-uboot-tool) (MIT, the
-flasher's engine) at `fw-re/jl-uboot-tool`, and a Python with `pyyaml
-crcmod pycryptodomex tqdm` at `fw-re/.jlpy`. The dev shell links both
-there (`nix develop` once, or direnv), so `sudo`, which drops the shell's
-PATH, still finds them. Without Nix: `fw-re/get-uboot-tool.sh` (the same
-pinned commit) and a virtualenv with those four packages at `fw-re/.jlpy`.
+Restart if asked, then open **Ubuntu** from the Start menu (it asks you to create a Linux user). In Ubuntu:
 
-From this firmware, `write` gets into the bootloader through the debug log;
-from GameSir's, hold Home + Options and plug in USB. `write` only takes a
-raw flash image that passes `mkufw.py verify` (not a `.ufw`), checks the
-image is for the device it finds (`FORCE=1` overrides), and only restarts
-the chip if the read-back matches, so a bad transfer can't brick it. A
-valid image that crashes before USB can: then the ROM's USB key
-([`tools/usbkey-mega2560/`](tools/usbkey-mega2560/)) is the way back.
+```bash
+sudo apt update && sudo apt install -y git make python3-venv usbutils xz-utils
+git clone https://github.com/GustafMos/nova-open-firmware ~/nova-open-firmware
+cd ~/nova-open-firmware
+fw-re/get-toolchain.sh                      # JieLi's compiler (hash-checked)
+git clone --depth 1 https://github.com/Jieli-Tech/fw-AC63_BT_SDK ../fw-AC63_BT_SDK
+git -C ../fw-AC63_BT_SDK fetch --depth 1 origin $(cat firmware/sdk/SDK_COMMIT)
+git -C ../fw-AC63_BT_SDK checkout $(cat firmware/sdk/SDK_COMMIT)
+fw-re/get-uboot-tool.sh                     # the flasher engine (kagaimiq/jl-uboot-tool)
+python3 -m venv fw-re/.jlpy && fw-re/.jlpy/bin/pip install pyyaml crcmod pycryptodomex tqdm
+```
 
-The firmware keeps its settings in the controller's EEPROM: its first boot
-formats the start of it (stock's factory calibration is copied into the
-new format, and stock's own copy is left in place). Going back to stock
-fully means restoring that area too; `tools/c2eeprom.py` reads the EEPROM
-through the debug log. After changing firmware, remove the controller from
-the computer's Bluetooth (`bluetoothctl remove <mac>`) and pair again.
+Clone inside Ubuntu's home folder (as above), not under `/mnt/c`: Windows line endings break the build scripts.
 
-## Thanks
+### 2. Put the pad in its USB loader
 
-- [Hand Held Legend](https://handheldlegend.com), for
-  [SInput](https://docs.handheldlegend.com/s/sinput), the protocol Steam
-  mode speaks. We built it from their documentation, and because SDL and
-  Steam support SInput, the pad gets gyro, paddles and rumble natively, with
-  no driver of its own ([`docs/sinput.md`](docs/sinput.md)).
+1. **Unplug** the cable and make sure the pad is **completely off**. The surest way: press the **reset pinhole**
+   with a paperclip for about 2 seconds (this cuts the battery; the lights may flicker).
+2. **Press the left stick in (L3) and keep holding it.**
+3. **Plug the USB cable in** while still holding L3. Keep holding for about **5 seconds**.
+4. The pad's **lights stay dark**. That's correct: it is now in the loader. Windows sees a new
+   *USB Mass Storage Device* with ID **4C4A:2342**. If the pad lights up and works as a controller instead, unplug
+   and try again (it was not fully off, or L3 was let go too early).
+
+Now hand the loader to Ubuntu. Keep an Ubuntu window open, then in PowerShell **as administrator**:
+
+```powershell
+usbipd list
+```
+
+Find the line with `4c4a:2342` and note its BUSID (for example `1-5`). Bind it once, then attach it:
+
+```powershell
+usbipd bind --busid 1-5
+```
+
+```powershell
+usbipd attach --wsl --busid 1-5
+```
+
+Repeat only the `attach` each time you enter the loader again. (`lsusb` in Ubuntu should now list `4c4a:2342`.)
+
+### 3. Back up your pad (do not skip this)
+
+```bash
+sudo tools/nova/nova_flash.sh backup ~/nova_backup.bin
+```
+
+It reads the whole 1 MB flash twice, compares the two reads, and checks the backup has the Nova's layout. If it
+prints a warning that this doesn't look like a GameSir Nova, **stop here**. Copy the backup somewhere safe on
+Windows too:
+
+```bash
+cp ~/nova_backup.bin /mnt/c/Users/YOUR_WINDOWS_NAME/Documents/
+```
+
+This file is the only way back to your stock firmware, and it holds your pad's own pairing data and calibration.
+Never share it. Then leave the loader: `sudo tools/nova/nova_flash.sh reset`.
+
+### 4. Build
+
+```bash
+tools/nova/build.sh ~/nova_backup.bin
+```
+
+This compiles the firmware and makes `firmware/build/nova_image_slotA.bin`. Your backup supplies the chip key and
+the pad's own boot area, so the result only fits your pad.
+
+### 5. Flash
+
+Enter the loader again (step 2, including `usbipd attach`), then:
+
+```bash
+sudo NOVA_BACKUP=~/nova_backup.bin tools/nova/nova_flash.sh write firmware/build/nova_image_slotA.bin
+```
+
+The flasher first checks the pad is the one your backup came from, writes **only** the app area
+(0x3000 to 0x7E000), reads it back, and restarts the pad only if every byte matches. On `WRITE VERIFIED` the pad
+boots the new firmware. If verify fails, it stays in the loader: just run the same command again.
+
+### 6. Use it
+
+- **Bluetooth**: hold **Home + Capture** for 3 s, then pair **Nova SI** in Windows Bluetooth settings. If you had
+  paired the pad before, remove it in Windows first.
+- **Cable**: plug it in and tap **Home + Capture** to switch the wired gamepad on.
+- **Power off**: hold **Home** for 3 s, the lights go dark, let go.
+
+### 7. Pad Pal (settings)
+
+Needs [Python](https://www.python.org/downloads/) (for a tiny local web server) and Edge or Chrome (WebHID).
+
+- Double-click route: right-click [`padpal/start-padpal.ps1`](padpal/start-padpal.ps1) → *Run with PowerShell*. It
+  starts the server on `127.0.0.1:8765` (only your PC can reach it) and opens Pad Pal in its own window.
+- Or by hand: `python -m http.server 8765 --bind 127.0.0.1` inside `padpal/`, then open
+  `http://localhost:8765` in Edge. Edge can install it as an app (*Install this site as an app*).
+
+Click **Connect** and pick **Nova SI** (pad on Bluetooth, or on the cable with the wired gamepad on). **Demo** mode
+works without a pad.
+
+### 8. Rumble tuner
+
+1. Plug the pad in with the cable (it opens a USB serial port, the debug log).
+2. Close anything else that uses that port (only one program can open it).
+3. Open [`tools/nova/rumble_tuner.html`](tools/nova/rumble_tuner.html) in Edge or Chrome (Web Serial), click
+   **Connect pad (COM port)** and pick the pad's port.
+4. Pick Left / Right / Both, set centre, strength and frequency, press **Play**. The keyboard plays notes (F2 to
+   A#6 sound best), and the MIDI panel plays a `.mid` file through the motors.
+
+`tools/nova/nova_log.ps1` reads the same debug log from PowerShell
+(`powershell -File tools\nova\nova_log.ps1 -Port COM3 -Cmd "status"`).
+
+### Going back to stock
+
+Enter the loader (step 2), then:
+
+```bash
+sudo NOVA_BACKUP=~/nova_backup.bin tools/nova/nova_flash.sh restore
+```
+
+This writes your backup's own app area back. Afterwards remove and re-pair the pad in Windows Bluetooth.
+
+## Known issues
+
+- Stick values go through the SDK's round-robin ADC scan, so a reading can be up to ~16 ms old. A faster,
+  board-owned sampling loop is planned.
+- Rumble works but is still being tuned. Very low notes (below about 87 Hz) give a harsh "attack" sound.
+- The motion sensor answers but is an unidentified part (WHO_AM_I 0x0F); gyro support is basic.
+- Battery life and power settings are borrowed from the Cyclone 2 and not yet measured on the Nova. Charging is
+  set to a conservative 200 mA.
+- Xbox, DS4 and Switch modes come from upstream and have had little testing on the Nova.
+- After a firmware update, remove the pad from Windows Bluetooth and pair again (the HID descriptor can change).
+- **If a broken build crashes before it checks L3**, the L3 loader entry won't work. Then the only way back is the
+  chip's ROM USB key ([`tools/usbkey-mega2560/`](tools/usbkey-mega2560/), needs an Arduino Mega and a cut USB
+  cable). The flasher's checks (boot area untouched, read-back verify) make this unlikely, but not impossible.
+
+More detail: [docs/nova/NOTES.md](docs/nova/NOTES.md) (what we learned) and [docs/nova/PINS.md](docs/nova/PINS.md)
+(pin map).
+
+## Repository layout
+
+```
+firmware/boards/nova/   the Nova board: pins, buttons, sticks, LEDs, rumble, IMU, power
+firmware/               the firmware core (from c2-open-firmware), build and image tools
+tools/nova/             build.sh, nova_flash.sh (backup / check / write / restore), rumble tuner, log reader
+padpal/                 Pad Pal, the settings web app
+docs/nova/              Nova notes and pin map
+README.c2.md            the upstream Cyclone 2 README (the C2 parts of this repository are upstream's)
+```
+
+## Credits
+
+- **[muhchaudhary/c2-open-firmware](https://github.com/muhchaudhary/c2-open-firmware)**: the firmware core, image
+  tools and flasher this port is built on (Apache-2.0). Everything Cyclone 2 in this repository is theirs.
+- **[JieLi fw-AC63_BT_SDK](https://github.com/Jieli-Tech/fw-AC63_BT_SDK)** (Apache-2.0), fetched at build time.
+- **[kagaimiq/jl-uboot-tool](https://github.com/kagaimiq/jl-uboot-tool)** (MIT), the flasher engine, fetched at
+  setup time.
+- **[Hand Held Legend](https://handheldlegend.com)** for SInput.
+- **[Kenney](https://kenney.nl)** for the UI Pack and Input Prompts used in Pad Pal (CC0).
 
 ## Licence
 
-Apache-2.0 (`LICENSE`). The images also contain JieLi's SDK (Apache-2.0)
-and the toolchain's newlib and compiler-rt: `LICENSING.md`.
+Apache-2.0 ([`LICENSE`](LICENSE)), the same as upstream and the SDK. See [`LICENSING.md`](LICENSING.md) and
+[`NOTICE`](NOTICE). Kenney assets in `padpal/assets/kenney/` are CC0 (their `License.txt` files).

@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nova Rumble Tuner</title>
+<style>
+  :root { --bg:#16181d; --panel:#20232b; --fg:#e8e8ea; --dim:#8b8f99; --acc:#3ddc97; --warn:#ff6b6b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px system-ui, sans-serif; padding:16px; }
+  h1 { font-size:18px; margin:0 0 12px; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:stretch; }
+  .panel { background:var(--panel); border-radius:10px; padding:12px; }
+  button { background:#2d313b; color:var(--fg); border:1px solid #3a3f4b; border-radius:8px; padding:8px 14px; font-size:14px; cursor:pointer; }
+  button.on { background:var(--acc); color:#10231a; border-color:var(--acc); }
+  button.big { font-size:18px; padding:14px 22px; }
+  button:disabled { opacity:.4; cursor:default; }
+  .fader { display:flex; flex-direction:column; align-items:center; width:90px; }
+  .fader input[type=range] { writing-mode:vertical-lr; direction:rtl; height:180px; width:32px; }
+  .fader .val { font:600 16px ui-monospace, monospace; margin:6px 0 2px; }
+  .fader .lbl { color:var(--dim); font-size:12px; text-align:center; }
+  .knob { width:110px; display:flex; flex-direction:column; align-items:center; user-select:none; }
+  .knob svg { cursor:ns-resize; touch-action:none; }
+  #log, #found { font:12px ui-monospace, monospace; white-space:pre-wrap; overflow:auto; }
+  #log { height:150px; color:var(--dim); }
+  #found { min-height:60px; }
+  .status { color:var(--dim); margin-left:8px; }
+  .seg button { border-radius:0; margin-right:-1px; }
+  .seg button:first-child { border-radius:8px 0 0 8px; }
+  .seg button:last-child { border-radius:0 8px 8px 0; }
+  label.small { color:var(--dim); font-size:12px; display:block; margin-bottom:4px; }
+  .kb { position:relative; height:150px; user-select:none; touch-action:none; }
+  .kb .w { position:absolute; top:0; width:40px; height:150px; background:#eee; border:1px solid #333; border-radius:0 0 6px 6px; color:#333; font-size:11px; display:flex; align-items:flex-end; justify-content:center; padding-bottom:6px; cursor:pointer; }
+  .kb .b { position:absolute; top:0; width:26px; height:92px; background:#111; border:1px solid #000; border-radius:0 0 4px 4px; z-index:2; color:#aaa; font-size:10px; display:flex; align-items:flex-end; justify-content:center; padding-bottom:4px; cursor:pointer; }
+  .kb .down { background:var(--acc) !important; color:#10231a; }
+</style>
+</head>
+<body>
+<h1>Nova Rumble Tuner <span class="status" id="status">not connected</span></h1>
+
+<div class="row" style="margin-bottom:12px">
+  <button id="connect">Connect pad (COM port)</button>
+  <div class="seg" id="motorSeg">
+    <button data-m="0" class="on">Left</button><button data-m="1">Right</button><button data-m="2">Both</button>
+  </div>
+  <div class="seg" id="patSeg">
+    <button data-p="cont" class="on">Continuous</button><button data-p="pulse">Pulse</button><button data-p="ramp">Ramp</button>
+  </div>
+  <button id="play" class="big" disabled>▶ Play</button>
+</div>
+
+<div class="row">
+  <div class="panel row">
+    <div class="fader"><div class="val" id="v_str"></div><input type="range" id="str" min="0" max="100" value="100"><div class="lbl">Strength %</div></div>
+    <div class="fader"><div class="val" id="v_cen"></div><input type="range" id="cen" min="0" max="100" value="50"><div class="lbl">Centre duty %</div></div>
+    <div class="fader"><div class="val" id="v_swg"></div><input type="range" id="swg" min="0" max="100" value="50"><div class="lbl">Swing % (0 = steady)</div></div>
+  </div>
+  <div class="panel row">
+    <div class="knob">
+      <svg id="knobF" width="96" height="96" viewBox="0 0 96 96"></svg>
+      <div class="fader"><div class="val" id="v_hz"></div><div class="lbl">Frequency Hz<br>(drag up/down, wheel)<br>0 = stock</div></div>
+    </div>
+    <div class="knob">
+      <svg id="knobP" width="96" height="96" viewBox="0 0 96 96"></svg>
+      <div class="fader"><div class="val" id="v_pul"></div><div class="lbl">Pulse / ramp<br>length ms</div></div>
+    </div>
+  </div>
+  <div class="panel" style="flex:1; min-width:260px">
+    <button id="feel" class="big" disabled>👍 I feel it now</button>
+    <button id="nothing" disabled>Nothing</button>
+    <div style="margin:10px 0 4px">
+      <label class="small">How strong (0-10)</label>
+      <input type="range" id="rate" min="0" max="10" value="5" style="width:100%"> <span id="v_rate"></span>
+    </div>
+    <label class="small">Notes saved here (copy and paste them to Claude):</label>
+    <div id="found" class="panel" style="background:#191b21"></div>
+    <button id="copy" style="margin-top:8px">Copy notes</button>
+  </div>
+</div>
+
+<div class="panel" style="margin-top:12px">
+  <label class="small">Keyboard: play notes on the motor (click/touch, or computer keys A W S E D F T G Y H U J K O L P ;). Uses the Strength / Centre / Swing faders and the Left/Right/Both choice.</label>
+  <div class="row" style="align-items:center; margin-bottom:8px">
+    <button id="octDn">Octave −</button><span id="octLbl" style="font:600 14px ui-monospace,monospace"></span><button id="octUp">Octave +</button>
+    <label class="small" style="margin:0 0 0 12px">Shortest note <input type="number" id="minNote" value="100" min="0" max="500" step="10" style="width:60px"> ms</label>
+  </div>
+  <div class="kb" id="kb"></div>
+</div>
+
+<div class="panel" style="margin-top:12px">
+  <label class="small">MIDI player: the left motor plays the highest note sounding (melody), the right motor the lowest (bass). Uses the Strength / Centre / Swing faders.</label>
+  <div class="row" style="align-items:center">
+    <input type="file" id="midiFile" accept=".mid,.midi">
+    <button id="midiPlay" disabled>▶ Play MIDI</button>
+    <button id="midiStop" disabled>■ Stop</button>
+    <label class="small" style="margin:0" title="A gap between notes up to this long keeps the motor spinning instead of stopping it">Join gaps up to <input type="number" id="legato" value="150" min="0" max="1000" step="10" style="width:60px"> ms</label>
+    <label class="small" style="margin:0" title="During a joined gap the motor drops to this strength (a fake break). 0 = just hold the old note until the next one">gap strength <input type="number" id="gapStr" value="0" min="0" max="100" step="5" style="width:52px"> %</label>
+    <label class="small" style="margin:0" title="Set automatically when a file loads, so the short notes last at least the Shortest note time">Speed <input type="number" id="midiSpeed" value="100" min="20" max="200" step="5" style="width:60px"> %</label>
+    <label class="small" style="margin:0">Transpose <input type="number" id="midiTr" value="0" min="-36" max="36" style="width:56px"></label>
+    <label class="small" style="margin:0">Lowest note <select id="midiLow">
+      <option value="41">F2 (87 Hz)</option><option value="43">G2 (98 Hz)</option><option value="48" selected>C3 (131 Hz)</option>
+      <option value="55">G3 (196 Hz)</option><option value="60">C4 (262 Hz)</option></select></label>
+    <span id="midiInfo" class="status"></span>
+  </div>
+  <div class="row" style="align-items:center; margin-top:8px">
+    <label class="small" style="margin:0">Or a song (MP3 / WAV), turned into notes here in the browser:</label>
+    <input type="file" id="audioFile" accept="audio/*,.mp3,.wav">
+    <label class="small" style="margin:0"><input type="checkbox" id="audioToo" checked> play the song too</label>
+    <label class="small" style="margin:0"><input type="checkbox" id="audioBass" checked> bass on the right motor</label>
+    <button id="midiSave" disabled>Save as MIDI</button>
+    <span id="audioInfo" class="status"></span>
+  </div>
+</div>
+
+<div class="panel" style="margin-top:12px">
+  <label class="small">Pad log <button id="saveLog" style="margin-left:8px">Save log</button> <span class="small">(goes to Downloads, with every command sent and the time in ms)</span></label>
+  <div id="log"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let port = null, writer = null, playing = false, motor = 0, pattern = "cont";
+let hz = 0, pulseMs = 200, patTimer = null, cfgTimer = null;
+
+// Full record for "Save log": pad lines (<) and commands sent (>), stamped in ms.
+const fullLog = [], T0 = performance.now();
+const stamp = () => (performance.now() - T0).toFixed(1).padStart(10);
+function logLine(s) {
+  fullLog.push(stamp() + " < " + s);
+  const l = $("log"); l.textContent += s + "\n";
+  if (l.textContent.length > 200000) l.textContent = l.textContent.slice(-100000);
+  l.scrollTop = l.scrollHeight;
+}
+function logNote(s) { fullLog.push(stamp() + " # " + s); }
+// One queue for everything sent, so lines never overtake each other
+// (fast key presses sent the "off" before the "on", 2026-12-16).
+let sendQ = Promise.resolve(), lastCfg = "";
+function send(cmd) {
+  if (!writer) return sendQ;
+  const w = writer, data = new TextEncoder().encode(cmd + "\n");
+  fullLog.push(stamp() + " > " + cmd);
+  sendQ = sendQ.then(() => w.write(data)).catch(e => logLine("send failed: " + e.message));
+  return sendQ;
+}
+// Per motor: a note is held at least "Shortest note" ms, because the motor
+// needs that long to spin up; a quick tap otherwise ends before it moves.
+const mState = [{ on: false, since: 0, offT: null }, { on: false, since: 0, offT: null }];
+function minMs() { return Math.max(0, +$("minNote").value || 0); }
+// tested 2026-12-16: C#2 (69 Hz) and below sound like motor damage.
+// D2/E2 have a nasty attack sound too, so F2 (87 Hz) is the lowest frequency ever sent; lower ones go up an octave.
+// B6 and up sound bad and all alike, so A#6 (1865 Hz) is the top; higher folds down.
+const MIN_NOTE = 41, MIN_HZ = 87, MAX_NOTE = 94, MAX_HZ = 1865;
+function motorOn(m, noteHzVal, pct) {
+  while (noteHzVal > 0 && noteHzVal < MIN_HZ) noteHzVal *= 2;
+  while (noteHzVal > MAX_HZ) noteHzVal = Math.round(noteHzVal / 2);
+  const s = mState[m];
+  clearTimeout(s.offT); s.offT = null;
+  if (!s.on) s.since = performance.now();
+  s.on = true;
+  hz = noteHzVal;
+  const cfg = cfgCmd();
+  if (cfg !== lastCfg) { send(cfg); lastCfg = cfg; }   // the frequency is taken when the motor is set,
+  send(`rmbset ${m} ${pct}`);         // so these two always go together
+}
+function motorOff(m) {
+  const s = mState[m];
+  if (!s.on || s.offT) return;
+  const off = () => { s.offT = null; s.on = false; send(`rmbset ${m} 0`); };
+  const left = minMs() - (performance.now() - s.since);
+  if (left > 0) s.offT = setTimeout(off, left); else off();
+}
+function motors() { return motor === 2 ? [0, 1] : [motor]; }
+
+// ---- settings -> pad ----
+function cfgCmd() {
+  const centre = Math.round($("cen").value * 100);       // 1/10000
+  const gain = Math.round($("swg").value);                // swing per strength %, 1/10000 -> swing% at 100 %
+  return `rmbcfg ${centre} ${gain} ${hz}`;
+}
+async function pushCfg() { lastCfg = cfgCmd(); await send(lastCfg); }
+function pushCfgSoon() { clearTimeout(cfgTimer); cfgTimer = setTimeout(async () => { await pushCfg(); if (playing && pattern === "cont") await drive(+$("str").value); }, 60); }
+async function drive(pct) { for (const m of motors()) await send(`rmbset ${m} ${pct}`); }
+async function allOff() {
+  for (const s of mState) { clearTimeout(s.offT); s.offT = null; s.on = false; }
+  send("rmbset 0 0"); await send("rmbset 1 0");
+}
+
+// ---- patterns ----
+function stopPattern() { clearInterval(patTimer); patTimer = null; }
+async function startPattern() {
+  stopPattern();
+  await pushCfg();
+  const str = () => +$("str").value;
+  if (pattern === "cont") { await drive(str()); return; }
+  if (pattern === "pulse") {
+    let on = false;
+    patTimer = setInterval(async () => { on = !on; await drive(on ? str() : 0); }, Math.max(40, pulseMs));
+    return;
+  }
+  // ramp: 0 -> strength over pulseMs*5, repeat
+  let t = 0; const steps = 10;
+  patTimer = setInterval(async () => { t = (t + 1) % (steps + 1); await drive(Math.round(str() * t / steps)); }, Math.max(40, pulseMs / 2));
+}
+async function setPlaying(p) {
+  playing = p;
+  $("play").textContent = p ? "■ Stop" : "▶ Play";
+  $("play").classList.toggle("on", p);
+  if (p) await startPattern(); else { stopPattern(); await allOff(); }
+}
+
+// ---- UI wiring ----
+function seg(id, attr, cb) {
+  $(id).addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    [...$(id).children].forEach(x => x.classList.toggle("on", x === b));
+    cb(b.dataset[attr]);
+  });
+}
+seg("motorSeg", "m", async v => { await allOff(); motor = +v; if (playing) await startPattern(); });
+seg("patSeg", "p", async v => { pattern = v; if (playing) await startPattern(); });
+for (const id of ["str", "cen", "swg", "rate"]) $(id).addEventListener("input", refresh);
+for (const id of ["cen", "swg"]) $(id).addEventListener("input", pushCfgSoon);
+$("str").addEventListener("input", () => { if (playing && pattern === "cont") { clearTimeout(cfgTimer); cfgTimer = setTimeout(() => drive(+$("str").value), 60); } });
+$("play").onclick = () => setPlaying(!playing);
+
+function note(felt) {
+  const s = `${new Date().toLocaleTimeString()}  ${felt ? "FELT " + $("rate").value + "/10" : "nothing"}  motor ${["L","R","both"][motor]}  ${pattern}  strength ${$("str").value}%  centre ${$("cen").value}%  swing ${$("swg").value}%  ${hz ? hz + " Hz" : "stock Hz"}  ${pattern !== "cont" ? pulseMs + " ms" : ""}  [${cfgCmd()}]`;
+  $("found").textContent += s + "\n";
+}
+$("feel").onclick = () => note(true);
+$("nothing").onclick = () => note(false);
+$("copy").onclick = () => navigator.clipboard.writeText($("found").textContent);
+
+// ---- knobs ----
+function knob(svgId, get, set, min, max, step) {
+  const svg = $(svgId);
+  const draw = () => {
+    const v = get(), a = -135 + 270 * (v - min) / (max - min), r = a * Math.PI / 180;
+    svg.innerHTML = `<circle cx="48" cy="48" r="40" fill="#2d313b" stroke="#3a3f4b" stroke-width="2"/>
+      <path d="${arc(-135, a)}" stroke="var(--acc)" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <line x1="48" y1="48" x2="${48 + 30 * Math.sin(r)}" y2="${48 - 30 * Math.cos(r)}" stroke="#e8e8ea" stroke-width="4" stroke-linecap="round"/>`;
+  };
+  function arc(a0, a1) {
+    const p = a => [48 + 44 * Math.sin(a * Math.PI / 180), 48 - 44 * Math.cos(a * Math.PI / 180)];
+    const [x0, y0] = p(a0), [x1, y1] = p(a1);
+    return `M${x0} ${y0} A44 44 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1} ${y1}`;
+  }
+  const clamp = v => Math.min(max, Math.max(min, Math.round(v / step) * step));
+  let y0 = null, v0 = 0;
+  svg.addEventListener("pointerdown", e => { y0 = e.clientY; v0 = get(); svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener("pointermove", e => { if (y0 === null) return; set(clamp(v0 + (y0 - e.clientY) * (max - min) / 250)); draw(); refresh(); });
+  svg.addEventListener("pointerup", () => { y0 = null; });
+  svg.addEventListener("wheel", e => { e.preventDefault(); set(clamp(get() - Math.sign(e.deltaY) * step)); draw(); refresh(); }, { passive: false });
+  draw();
+  return draw;
+}
+knob("knobF", () => hz, v => {                 // 0 (stock) or 90 Hz and up, never in between
+  if (v > 0 && v < MIN_HZ) v = hz >= MIN_HZ ? 0 : 90;
+  hz = v; pushCfgSoon(); }, 0, 500, 5);
+knob("knobP", () => pulseMs, v => { pulseMs = v; if (playing && pattern !== "cont") startPattern(); }, 40, 1000, 20);
+
+function refresh() {
+  $("v_str").textContent = $("str").value + "%";
+  $("v_cen").textContent = $("cen").value + "%";
+  $("v_swg").textContent = $("swg").value + "%";
+  $("v_hz").textContent = hz ? hz + " Hz" : "stock";
+  $("v_pul").textContent = pulseMs + " ms";
+  $("v_rate").textContent = $("rate").value;
+}
+refresh();
+
+// ---- serial ----
+$("connect").onclick = async () => {
+  if (!("serial" in navigator)) { alert("Use Edge or Chrome (Web Serial)."); return; }
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    writer = port.writable.getWriter();
+    $("status").textContent = "connected";
+    for (const b of ["play", "feel", "nothing"]) $(b).disabled = false;
+    $("midiPlay").disabled = !midiNotes;
+    $("connect").disabled = true;
+    await allOff();
+    readLoop();
+  } catch (e) { $("status").textContent = "connect failed: " + e.message + " (close other programs using the COM port)"; }
+};
+async function readLoop() {
+  const dec = new TextDecoderStream(); port.readable.pipeTo(dec.writable).catch(() => {});
+  const r = dec.readable.getReader(); let buf = "";
+  try {
+    for (;;) {
+      const { value, done } = await r.read(); if (done) break;
+      buf += value; let i;
+      while ((i = buf.indexOf("\n")) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (l) logLine(l); }
+    }
+  } catch (e) { $("status").textContent = "disconnected"; }
+}
+
+// ---- keyboard ----
+const NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const KEYS = "awsedftgyhujkolp;";        // 17 keys: C .. E (one octave + a bit), computer keyboard
+let octave = 3, noteDown = null;
+function noteHz(n) { return Math.round(440 * Math.pow(2, (n - 69) / 12)); }   // n = MIDI note
+function buildKb() {
+  const kb = $("kb"); kb.innerHTML = ""; let x = 0;
+  const base = 12 * (octave + 1);                // MIDI C of the octave
+  for (let i = 0; i <= 24; i++) {                // two octaves, C to C
+    const n = base + i, name = NAMES[n % 12], black = name.includes("#");
+    const k = document.createElement("div");
+    k.className = black ? "b" : "w"; k.dataset.n = n;
+    k.textContent = (black ? "" : name + (Math.floor(n / 12) - 1)) + "\n";
+    k.title = noteHz(n) + " Hz";
+    if (black) k.style.left = (x - 13) + "px"; else { k.style.left = x + "px"; x += 40; }
+    if (n < MIN_NOTE || n > MAX_NOTE) { k.style.opacity = 0.25; k.style.cursor = "not-allowed"; k.title = "outside the motors' range (F2 to A#6)"; kb.appendChild(k); continue; }
+    k.addEventListener("pointerdown", e => { e.preventDefault(); k.setPointerCapture(e.pointerId); noteOn(n); });
+    k.addEventListener("pointerup", () => noteOff(n));
+    k.addEventListener("pointercancel", () => noteOff(n));
+    kb.appendChild(k);
+  }
+  kb.style.width = x + "px";
+  $("octLbl").textContent = "C" + octave + " – C" + (octave + 2);
+}
+async function noteOn(n) {
+  if (!writer || n < MIN_NOTE || n > MAX_NOTE) return;
+  if (playing) await setPlaying(false);
+  stopPattern();
+  noteDown = n;
+  document.querySelectorAll("#kb div").forEach(d => d.classList.toggle("down", +d.dataset.n === n));
+  for (const m of motors()) motorOn(m, noteHz(n), +$("str").value);
+  refresh();
+}
+async function noteOff(n) {
+  if (noteDown !== n) return;
+  noteDown = null;
+  document.querySelectorAll("#kb div").forEach(d => d.classList.remove("down"));
+  motorOff(0); motorOff(1);
+}
+$("octDn").onclick = () => { if (octave > 2) { octave--; buildKb(); } };
+$("octUp").onclick = () => { if (octave < 5) { octave++; buildKb(); } };
+document.addEventListener("keydown", e => {
+  if (e.repeat || e.target.tagName === "INPUT") return;
+  const i = KEYS.indexOf(e.key.toLowerCase()); if (i < 0) return;
+  noteOn(12 * (octave + 1) + i);
+});
+document.addEventListener("keyup", e => {
+  const i = KEYS.indexOf(e.key.toLowerCase()); if (i < 0) return;
+  noteOff(12 * (octave + 1) + i);
+});
+buildKb();
+
+// ---- MIDI player ----
+let midiNotes = null, midiTimer = null, midiCur = [null, null], midiFromSong = false;
+function parseMidi(buf) {
+  const d = new DataView(buf); let p = 0;
+  const str = n => { let r = ""; for (let i = 0; i < n; i++) r += String.fromCharCode(d.getUint8(p++)); return r; };
+  const u32 = () => { const v = d.getUint32(p); p += 4; return v; };
+  const u16 = () => { const v = d.getUint16(p); p += 2; return v; };
+  const vlq = () => { let v = 0, b; do { b = d.getUint8(p++); v = (v << 7) | (b & 0x7f); } while (b & 0x80); return v; };
+  if (str(4) !== "MThd") throw new Error("not a MIDI file");
+  const hl = u32(); u16(); const ntr = u16(); const div = u16(); p += hl - 6;
+  if (div & 0x8000) throw new Error("SMPTE timing not supported");
+  const ev = [];                                  // {tick, type: 'on'|'off'|'tempo', note, val}
+  for (let t = 0; t < ntr && p < d.byteLength; t++) {
+    if (str(4) !== "MTrk") throw new Error("bad track");
+    const end = u32() + p; let tick = 0, rs = 0;
+    while (p < end) {
+      tick += vlq();
+      let st = d.getUint8(p);
+      if (st & 0x80) p++; else st = rs;
+      if (st === 0xff) { const ty = d.getUint8(p++); const len = vlq();
+        if (ty === 0x51) ev.push({ tick, type: "tempo", val: (d.getUint8(p) << 16) | (d.getUint8(p + 1) << 8) | d.getUint8(p + 2) });
+        p += len; continue; }
+      if (st === 0xf0 || st === 0xf7) { p += vlq(); continue; }
+      rs = st; const hi = st & 0xf0, ch = st & 0x0f;
+      const a = d.getUint8(p++), b = (hi === 0xc0 || hi === 0xd0) ? 0 : d.getUint8(p++);
+      if (ch === 9) continue;                     // drums: skip
+      if (hi === 0x90 && b > 0) ev.push({ tick, type: "on", note: a });
+      else if (hi === 0x80 || (hi === 0x90 && b === 0)) ev.push({ tick, type: "off", note: a });
+    }
+    p = end;
+  }
+  ev.sort((x, y) => x.tick - y.tick || (x.type === "tempo" ? -1 : 0));
+  let tempo = 500000, lastTick = 0, ms = 0; const out = [];
+  for (const e of ev) {
+    ms += (e.tick - lastTick) * tempo / div / 1000; lastTick = e.tick;
+    if (e.type === "tempo") tempo = e.val; else out.push({ ms, type: e.type, note: e.note });
+  }
+  return out;
+}
+$("midiFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { midiNotes = parseMidi(await f.arrayBuffer()); midiFromSong = false;
+    const dur = midiNotes.length ? midiNotes[midiNotes.length - 1].ms / 1000 : 0;
+    $("midiInfo").textContent = `${f.name}: ${midiNotes.filter(n => n.type === "on").length} notes, ${dur.toFixed(0)} s` + autoSpeed();
+    $("midiPlay").disabled = !writer;
+  } catch (err) { $("midiInfo").textContent = "can't read: " + err.message; midiNotes = null; }
+};
+async function midiSet(m, note) {                 // one motor to a note (null = off)
+  if (midiCur[m] === note) return;
+  midiCur[m] = note;
+  logNote(`motor ${m} -> ${note === null ? "off" : NAMES[note % 12] + (Math.floor(note / 12) - 1) + " (midi " + note + ")"}`);
+  if (note === null) { motorOff(m); return; }
+  motorOn(m, noteHz(foldNote(note)), +$("str").value);
+}
+// Low notes just feel like rumble, so fold them up an octave at a time;
+// very high ones fold down.
+function foldNote(note) {
+  let nn = note + (+$("midiTr").value);
+  const low = Math.max(MIN_NOTE, +$("midiLow").value);
+  while (nn < low) nn += 12;
+  while (nn > MAX_NOTE && nn - 12 >= low) nn -= 12;
+  return nn;
+}
+async function midiStop() {
+  clearTimeout(midiTimer); midiTimer = null; midiCur = [null, null];
+  if (songAudio) songAudio.pause();
+  $("midiStop").disabled = true; $("midiPlay").disabled = !(writer && midiNotes);
+  await allOff(); refresh();
+}
+$("midiStop").onclick = midiStop;
+$("midiPlay").onclick = async () => {
+  if (!midiNotes || !writer) return;
+  if (playing) await setPlaying(false);
+  stopPattern(); $("midiPlay").disabled = true; $("midiStop").disabled = false;
+  const on = new Map(); let i = 0; const t0 = performance.now();
+  const speed = Math.max(0.2, Math.min(2, (+$("midiSpeed").value || 100) / 100));
+  logNote(`play start, speed ${Math.round(speed * 100)} %, ${midiNotes.length} events`);
+  if (songAudio && $("audioToo").checked && midiFromSong) {
+    songAudio.currentTime = 0; songAudio.playbackRate = speed; songAudio.preservesPitch = true; songAudio.play();
+  }
+  const step = async () => {
+    const now = (performance.now() - t0) * speed;
+    while (i < midiNotes.length && midiNotes[i].ms <= now) {
+      const n = midiNotes[i++];
+      if (n.type === "on") on.set(n.note, (on.get(n.note) || 0) + 1);
+      else { const c = (on.get(n.note) || 0) - 1; if (c > 0) on.set(n.note, c); else on.delete(n.note); }
+    }
+    // A note stays on the motor it started on (the two motors sound a bit
+    // different, and hopping sides changed the tone mid-note, 2026-12-16).
+    // The highest note always plays; a new top note goes to the left motor.
+    const keys = [...on.keys()].sort((a, b) => a - b), held = new Set(keys);
+    const want = [0, 1].map(m => held.has(midiCur[m]) ? midiCur[m] : null);
+    const top = keys.length ? keys[keys.length - 1] : null;
+    if (top !== null && want[0] !== top && want[1] !== top) want[0] = top;
+    for (const m of [0, 1]) if (want[m] === null) {
+      const free = keys.filter(k => k !== want[0] && k !== want[1]);
+      if (free.length) want[m] = m === 0 ? free[free.length - 1] : free[0];
+    }
+    // Legato: changing pitch on a spinning motor is instant, only a start
+    // from rest takes ~100 ms (measured 2026-12-16). So if another note starts
+    // soon, keep this motor running on its old note instead of stopping it.
+    let nextOn = null;
+    for (let k = i; k < midiNotes.length; k++) if (midiNotes[k].type === "on") { nextOn = midiNotes[k].ms; break; }
+    // With a gap strength set, the motor drops to it for the gap (a fake
+    // break) but keeps spinning; a negative midiCur marks such a dipped motor.
+    for (const m of [0, 1]) if (want[m] === null && midiCur[m] !== null && nextOn !== null && nextOn - now <= LEGATO_MS()) {
+      const dip = +$("gapStr").value || 0;
+      if (dip > 0 && midiCur[m] >= 0) {
+        const n = midiCur[m];
+        motorOn(m, noteHz(foldNote(n)), dip);
+        midiCur[m] = -1 - n;
+        logNote(`motor ${m} gap: ${dip} %`);
+      }
+      want[m] = midiCur[m];
+    }
+    await midiSet(0, want[0]);
+    await midiSet(1, want[1]);
+    if (i >= midiNotes.length) { await midiStop(); return; }
+    midiTimer = setTimeout(step, 8);
+  };
+  step();
+};
+
+// Slow down so the short notes last at least "Shortest note" ms (from testing:
+// fast Zelda runs blur below ~100 ms). Goes by the 10th-percentile note, so
+// a few stray blips don't slow the whole song. Returns text for the info line.
+const LEGATO_MS = () => Math.max(0, +$("legato").value || 0);   // gaps up to this keep the motor spinning
+function autoSpeed() {
+  // Only a run of notes that starts from rest needs spin-up time, so measure
+  // runs (notes joined by gaps of at most LEGATO_MS), not single notes.
+  const durs = []; let active = 0, runStart = null, lastEnd = -1e9;
+  for (const n of midiNotes || []) {
+    if (n.type === "on") {
+      if (active++ === 0) {
+        if (runStart !== null && n.ms - lastEnd <= LEGATO_MS()) durs.pop();   // continue the run
+        else runStart = n.ms;
+      }
+    } else if (n.type === "off" && active > 0 && --active === 0) { lastEnd = n.ms; durs.push(n.ms - runStart); }
+  }
+  if (!durs.length) return "";
+  durs.sort((a, b) => a - b);
+  const short = durs[Math.floor(durs.length * 0.1)];
+  const sp = Math.max(25, Math.min(100, Math.floor(100 * short / Math.max(1, minMs()) / 5) * 5));
+  $("midiSpeed").value = sp;
+  return sp < 100 ? ` (slowed to ${sp} % so notes from rest last ${minMs()} ms)` : "";
+}
+
+// ---- song (MP3/WAV) -> notes: pitch tracking in the browser ----
+let songAudio = null;
+async function renderMono(buf, rate, filter) {            // resample to `rate`, mono, optional filter
+  const ctx = new OfflineAudioContext(1, Math.ceil(buf.duration * rate), rate);
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  let node = src;
+  for (const f of filter || []) { const b = ctx.createBiquadFilter(); b.type = f[0]; b.frequency.value = f[1]; node.connect(b); node = b; }
+  node.connect(ctx.destination); src.start();
+  return (await ctx.startRendering()).getChannelData(0);
+}
+function yinTrack(x, rate, fmin, fmax, hop, W) {         // one MIDI note (or null) per hop
+  const minLag = Math.floor(rate / fmax), maxLag = Math.ceil(rate / fmin);
+  const out = [], dif = new Float32Array(maxLag + 1);
+  let peak = 0; for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]));
+  for (let s = 0; s + W + maxLag < x.length; s += hop) {
+    let e = 0; for (let i = 0; i < W; i++) e += x[s + i] * x[s + i];
+    if (Math.sqrt(e / W) < peak * 0.04) { out.push(null); continue; }    // quiet
+    let run = 0, best = -1;
+    for (let lag = 1; lag <= maxLag; lag++) {
+      let d = 0; for (let i = 0; i < W; i++) { const v = x[s + i] - x[s + i + lag]; d += v * v; }
+      run += d; dif[lag] = d * lag / (run || 1);
+      if (lag >= minLag && best < 0 && dif[lag] < 0.2) {              // first dip under threshold
+        while (lag + 1 <= maxLag) { let d2 = 0; for (let i = 0; i < W; i++) { const v = x[s + i] - x[s + i + lag + 1]; d2 += v * v; }
+          const n2 = d2 * (lag + 1) / ((run + d2) || 1); if (n2 < dif[lag]) { run += d2; lag++; dif[lag] = n2; } else break; }
+        best = lag; break;
+      }
+    }
+    out.push(best > 0 ? Math.round(69 + 12 * Math.log2(rate / best / 440)) : null);
+  }
+  return out;
+}
+function framesToEvents(fr, hopMs, out) {                 // smooth, then note on/off events
+  const med = fr.map((_, i) => { const w = fr.slice(Math.max(0, i - 2), i + 3).filter(v => v !== null);
+    if (w.length < 3) return null; w.sort((a, b) => a - b); return w[w.length >> 1]; });
+  // Hold a note across short dropouts (up to ~140 ms), where the tracker lost it.
+  for (let i = 1, last = null, gap = 0; i < med.length; i++) {
+    if (med[i] !== null) { if (last !== null && gap > 0 && gap <= 6) for (let k = i - gap; k < i; k++) med[k] = last; last = med[i]; gap = 0; }
+    else gap++;
+  }
+  let cur = null, start = 0;
+  const flush = (i) => { if (cur !== null && i - start >= 3) { out.push({ ms: start * hopMs, type: "on", note: cur }); out.push({ ms: i * hopMs, type: "off", note: cur }); } };
+  for (let i = 0; i <= med.length; i++) { const v = i < med.length ? med[i] : null;
+    if (v !== cur) { flush(i); cur = v; start = i; } }
+}
+$("audioFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $("audioInfo").textContent = "decoding..."; await new Promise(r => setTimeout(r, 20));
+  try {
+    const ac = new AudioContext(); const buf = await ac.decodeAudioData(await f.arrayBuffer()); ac.close();
+    const rate = 11025, hop = 256, W = 512, hopMs = hop / rate * 1000;
+    $("audioInfo").textContent = "finding the melody..."; await new Promise(r => setTimeout(r, 20));
+    // Melody above 220 Hz only: lower down, the accompaniment chords won over
+    // the tune (Song of Storms, 2026-12-16).
+    const mel = yinTrack(await renderMono(buf, rate, [["highpass", 250], ["highpass", 250]]), rate, 220, 1200, hop, W);
+    const ev = []; framesToEvents(mel, hopMs, ev);
+    if ($("audioBass").checked) {
+      $("audioInfo").textContent = "finding the bass..."; await new Promise(r => setTimeout(r, 20));
+      const bas = yinTrack(await renderMono(buf, rate, [["lowpass", 250], ["lowpass", 250]]), rate, 40, 250, hop, W);
+      framesToEvents(bas, hopMs, ev);
+    }
+    ev.sort((a, b) => a.ms - b.ms || (a.type === "off" ? -1 : 1));
+    midiNotes = ev; midiFromSong = true; songName = f.name.replace(/\.[^.]+$/, "");
+    $("midiSave").disabled = false;
+    if (songAudio) { songAudio.pause(); URL.revokeObjectURL(songAudio.src); }
+    songAudio = new Audio(URL.createObjectURL(f));
+    $("audioInfo").textContent = `${f.name}: ${ev.length / 2} notes found, ${buf.duration.toFixed(0)} s${autoSpeed()}. Press "Play MIDI".`;
+    $("midiInfo").textContent = "";
+    $("midiPlay").disabled = !writer;
+  } catch (err) { $("audioInfo").textContent = "can't read: " + err.message; }
+};
+$("saveLog").onclick = () => {
+  const head = [`rumble tuner log, saved ${new Date().toISOString()}`,
+    `settings: ${cfgCmd()} strength ${$("str").value} shortest ${minMs()} ms speed ${$("midiSpeed").value} % transpose ${$("midiTr").value} lowest ${$("midiLow").value}`,
+    `columns: ms since page opened, > sent to pad, < from pad, # note from the page`, ""];
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([head.concat(fullLog).join("\r\n")], { type: "text/plain" }));
+  a.download = "rumble_log_" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".txt";
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+// ---- the found notes as a .mid file (one track, 120 bpm, 480 ticks a beat) ----
+let songName = "song";
+$("midiSave").onclick = () => {
+  if (!midiNotes) return;
+  const t = [], vlq = v => { const b = [v & 0x7f]; while ((v >>= 7)) b.unshift((v & 0x7f) | 0x80); t.push(...b); };
+  t.push(0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20);                // tempo 500000 us a beat
+  let last = 0;
+  for (const n of midiNotes) {
+    if (n.type !== "on" && n.type !== "off") continue;
+    const tick = Math.round(n.ms * 0.96); vlq(Math.max(0, tick - last)); last = Math.max(last, tick);
+    t.push(n.type === "on" ? 0x90 : 0x80, n.note & 0x7f, n.type === "on" ? 100 : 0);
+  }
+  t.push(0, 0xff, 0x2f, 0);
+  const head = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xe0,
+    0x4d, 0x54, 0x72, 0x6b, (t.length >>> 24) & 255, (t.length >>> 16) & 255, (t.length >>> 8) & 255, t.length & 255];
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([new Uint8Array([...head, ...t])], { type: "audio/midi" }));
+  a.download = songName + ".mid"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+window.addEventListener("beforeunload", () => { if (writer) { allOff(); } });
+</script>
+</body>
+</html>

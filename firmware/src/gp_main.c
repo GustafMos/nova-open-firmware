@@ -14,6 +14,10 @@
 #include "bt_common.h"
 #include "app_power_manage.h"
 #include "app_comm_bt.h"
+#if TCFG_CHARGE_ENABLE
+#include "asm/charge.h"
+int app_charge_event_handler(struct device_event *dev);   /* apps/hid/modules/power/app_charge.c */
+#endif
 
 #ifdef CONFIG_GAMEPAD_FW
 
@@ -48,6 +52,12 @@ static void gp_boot_check(void *priv)
     }
 }
 
+/* Boards without a check: every start is a real one. */
+__attribute__((weak)) int gp_board_spurious_wake(void)
+{
+    return 0;
+}
+
 static void gp_app_start(void)
 {
     gp_log_init();                                       /* first, so a hang in BT start-up shows */
@@ -58,6 +68,12 @@ static void gp_app_start(void)
         gp_log("boot: woken by USB 5 V only: charging mode");
         gp_board_power_down();
         gp_charging_start();
+        return;
+    }
+    if (gp_board_spurious_wake()) {
+        gp_log("boot: no Home press and no 5 V: back off");
+        gp_board_power_down();
+        gp_power_soft_off();
         return;
     }
     gp_log("boot: app start (%s)", gp_board_info.name);
@@ -96,6 +112,12 @@ static int gp_event_handler(struct application *app, struct sys_event *event)
         if ((u32)event->arg == DEVICE_EVENT_FROM_POWER) {
             return app_power_event_handler(&event->u.dev, gp_power_off_lowbat);
         }
+#if TCFG_CHARGE_ENABLE
+        if ((u32)event->arg == DEVICE_EVENT_FROM_CHARGE) {   /* boards on the chip's own charger (the Nova) */
+            gp_board_charge_event(event->u.dev.event);
+            return app_charge_event_handler(&event->u.dev);
+        }
+#endif
     }
     return 0;
 }

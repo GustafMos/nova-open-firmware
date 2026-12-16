@@ -22,7 +22,7 @@
 
 #define GP_PAIR_OFF_S       60
 #define GP_RECONNECT_OFF_S  180
-#define GP_HOME_OFF_MS      5000
+#define GP_HOME_OFF_MS      3000    /* stock-like: hold Home ~3 s (was 5 s) */
 
 void gp_power_off(const char *why);     /* poll context: closes the link first, then off */
 void gp_power_off_lowbat(void);         /* the SDK's power event handler */

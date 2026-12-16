@@ -33,6 +33,7 @@ void gp_leds_set_per_led(const u8 *rgb8, u8 incl_players);
 /* The active profile on the player LEDs for a moment (it changed). */
 void gp_leds_show_profile(void);
 void gp_leds_poll(void);                /* every GP_POLL_MS */
+void gp_leds_animate(void);             /* every GP_POLL_MS while a host is connected: the owner's light effect */
 
 /* Poll, while no host is connected. */
 void gp_leds_home_anim(int pairing);

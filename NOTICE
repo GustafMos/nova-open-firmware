@@ -1,0 +1,19 @@
+Nova open firmware
+Copyright 2026 the Nova open firmware contributors
+
+This product is a port of c2-open-firmware
+(https://github.com/muhchaudhary/c2-open-firmware), Apache-2.0, by its
+authors; the firmware core, image tools, flasher and Cyclone 2 parts are
+theirs. Changes for the GameSir Nova (T4n): firmware/boards/nova/,
+tools/nova/, padpal/, docs/nova/, and the edits to firmware/src,
+firmware/mkimage.py, firmware/build.sh and firmware/sdk/patch_sdk.py.
+
+Firmware images built from this repository contain JieLi's
+fw-AC63_BT_SDK (Apache-2.0) and the JieLi toolchain's newlib and
+compiler-rt: see LICENSING.md.
+
+padpal/assets/kenney/: Kenney UI Pack and Input Prompts, CC0 1.0
+(https://kenney.nl), see the License.txt files there.
+
+This project is not affiliated with, endorsed by or supported by GameSir
+or JieLi. Product names are used only to identify compatible hardware.

@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pad Pal</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#2f80c7">
+<style>
+  /* Kenney UI Pack 2.0 + Input Prompts (CC0, www.kenney.nl), in assets/kenney/. */
+  @font-face { font-family: "Kenney Future"; src: url("assets/kenney/ui-pack/Font/Kenney Future.ttf"); }
+  :root {
+    --K: assets/kenney/ui-pack/PNG;
+    --blue: #2f80c7;        /* page: white text on it is 4.6:1 */
+    --panel: #eeeef4;       /* Kenney grey panel */
+    --ink: #1d1e2c;         /* body text on panel: ~15:1 */
+    --ink-2: #474a5e;       /* secondary: ~8:1 */
+    --red: #e8384f;
+    --line: #c9c9d6;
+    font-size: 19px;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--ink); line-height: 1.5;
+    background: var(--blue) radial-gradient(circle at 20% 0, #4aa0e6 0, transparent 55%);
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    min-height: 100vh;
+  }
+  main { max-width: 780px; margin: 0 auto; padding: 26px 20px 80px; }
+  h1 { font-family: "Kenney Future", "Segoe UI", sans-serif; font-weight: normal; margin: 0; letter-spacing: .02em; }
+  h2 { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; font-weight: 800; margin: 0; }
+  h1 { font-size: 2.1rem; color: #fff; text-shadow: 0 3px 0 #1f5e98; }
+  h2 { font-size: 1.4rem; display: flex; align-items: center; gap: 12px; }
+  p { margin: 0; }
+  .muted { color: var(--ink-2); }
+
+  /* Panels: Kenney grey square, 9-sliced */
+  .card {
+    border: 16px solid transparent; border-image: url("assets/kenney/ui-pack/PNG/Grey/Default/button_square_depth_flat.png") 16 fill stretch;
+    padding: 10px 12px 16px; margin-bottom: 20px;
+  }
+  .card > p.muted { margin-top: 6px; }
+
+  header { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; color: #fff; }
+  header .sub { font-weight: 600; font-size: 1rem; }
+  .status { margin-left: auto; display: flex; align-items: center; gap: 10px; font-weight: 700; padding: 4px 6px;
+    border: 12px solid transparent; border-image: url("assets/kenney/ui-pack/PNG/Grey/Default/button_rectangle_depth_flat.png") 16 fill stretch; color: var(--ink); }
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: #9a9cab; }
+  .dot.on { background: #2ba84a; }
+
+  .hello { text-align: center; }
+  .hello h2 { justify-content: center; font-size: 1.5rem; margin-top: 6px; }
+  .hello p { margin: 12px auto 20px; max-width: 30em; font-size: 1.05rem; }
+  .hello .pad-art { width: 112px; height: 112px; background: #2b2d42; border-radius: 28px; padding: 18px; margin: 4px auto 0; display: block; }
+  .row-buttons { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+
+  /* Buttons: Kenney rectangles. Red = main action, grey = everything else. */
+  button {
+    font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; font-weight: 750; font-size: 1.05rem; cursor: pointer; color: #fff;
+    background: none; padding: 6px 18px 10px; min-height: 52px;
+    border: 14px solid transparent; border-width: 12px 14px 16px;
+    border-image: url("assets/kenney/ui-pack/PNG/Red/Default/button_rectangle_depth_flat.png") 12 14 16 fill stretch;
+    text-shadow: 0 2px 0 #0003;
+  }
+  button:active { border-image-source: url("assets/kenney/ui-pack/PNG/Red/Default/button_rectangle_flat.png"); transform: translateY(3px); }
+  button.soft, .chip {
+    color: var(--ink); text-shadow: none;
+    border-image-source: url("assets/kenney/ui-pack/PNG/Grey/Default/button_rectangle_depth_flat.png");
+  }
+  button.soft:active, .chip:active { border-image-source: url("assets/kenney/ui-pack/PNG/Grey/Default/button_rectangle_flat.png"); }
+  .chip[aria-pressed="true"] { color: #fff; text-shadow: 0 2px 0 #0003; border-image-source: url("assets/kenney/ui-pack/PNG/Red/Default/button_rectangle_depth_flat.png"); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 4px solid #ffc83d; outline-offset: 2px; }
+
+  .battery { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+  .pill { background: #fff; border: 2px solid var(--line); border-radius: 10px; padding: 8px 14px; font-weight: 700; font-size: 1.05rem; }
+  .pill span { display: block; font-weight: 700; font-size: .78rem; text-transform: uppercase; color: var(--ink-2); letter-spacing: .05em; }
+
+  .setting { padding: 16px 0; background: url("assets/kenney/ui-pack/PNG/Extra/Default/divider.png") top / 100% 4px no-repeat; }
+  .setting:first-of-type, h2 + .setting { background: none; }
+  .setting-head { display: flex; align-items: center; gap: 12px; }
+  .setting-head label { font-weight: 700; font-size: 1.1rem; }
+  .setting-head .val { margin-left: auto; font-weight: 800; font-size: 1.05rem; background: #fff;
+    border: 2px solid var(--line); border-radius: 8px; padding: 2px 12px; font-variant-numeric: tabular-nums; }
+  .help { color: var(--ink-2); font-size: .95rem; margin-top: 2px; }
+
+  /* Sliders: Kenney-style chunky track (filled red up to the value) + red handle.
+     The track is painted on the input itself, so it shows even if a browser ignores the track pseudo-element. */
+  input[type=range] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 18px; margin: 18px 0 12px; cursor: pointer;
+    border-radius: 9px; --p: 50%;
+    background: linear-gradient(to right, var(--red) 0 var(--p), #fff var(--p) 100%);
+    box-shadow: inset 0 3px 0 #0002, 0 0 0 2px #b4b5c6, 0 3px 0 2px #b4b5c6; }
+  input[type=range]::-webkit-slider-runnable-track { height: 18px; background: transparent; border: 0; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 30px; height: 38px; margin-top: -10px;
+    background: var(--red); border: 3px solid #fff; border-radius: 9px; box-shadow: 0 4px 0 #a51d31, 0 0 0 2px #a51d31; }
+  input[type=range]:active::-webkit-slider-thumb { transform: translateY(2px); box-shadow: 0 2px 0 #a51d31, 0 0 0 2px #a51d31; }
+  input[type=range]::-moz-range-track { height: 18px; background: transparent; }
+  input[type=range]::-moz-range-thumb { width: 26px; height: 34px; background: var(--red); border: 3px solid #fff; border-radius: 9px; box-shadow: 0 4px 0 #a51d31; }
+
+  /* Profiles: name + colour per slot, kept in this browser */
+  .pdot { display: inline-block; width: 18px; height: 18px; border-radius: 50%; flex: none; background: var(--pc, #999); box-shadow: 0 0 0 3px #fff, 0 0 0 5px #0003; vertical-align: -3px; }
+  .chip .pdot { margin-right: 10px; }
+  .prof-chips .chip { display: inline-flex; align-items: center; }
+  .prof-chips .chip .num { opacity: .75; margin-right: 6px; }
+  .prof-edit { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .prof-edit label { font-weight: 700; }
+  .prof-edit input[type=text] { font: inherit; font-weight: 700; color: var(--ink); width: 11em; padding: 6px 12px;
+    border: 2px solid #b9b9c8; border-bottom-width: 5px; border-radius: 10px; background: #fff; }
+  .prof-cols { display: flex; gap: 8px; }
+  .prof-cols button { width: 34px; height: 34px; min-height: 0; padding: 0; border: 3px solid #fff; border-image: none; border-radius: 50%;
+    background: var(--pc); box-shadow: 0 3px 0 #0003; }
+  .prof-cols button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--ink); }
+  .prof-sum { margin-top: 10px; background: #fff; border: 2px solid var(--line); border-left: 8px solid var(--pc, var(--line)); border-radius: 10px; padding: 8px 12px; font-size: .95rem; }
+  .prof-sum b { font-weight: 800; }
+  .name-edit { margin-top: 8px; }
+  .name-edit input[type=text] { width: 12em; }
+  .rumble-test { margin-left: auto; }
+  .rumble-test.buzz { animation: buzz .08s linear infinite; }
+  @keyframes buzz { 0% { transform: translate(0,0); } 25% { transform: translate(-2px,1px); } 50% { transform: translate(2px,-1px); } 75% { transform: translate(-1px,-1px); } }
+  /* ---- Test page: live virtual controller ---- */
+  .test-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+  .views { display: grid; grid-template-rows: auto auto; gap: 6px; margin-top: 8px; }
+  .view-front { perspective: 900px; }
+  .tilt { transition: transform .06s linear; transform-style: preserve-3d; }
+  #pad-front { width: 100%; max-height: 46vh; display: block; margin: 0 auto; }
+  #pad-top { width: 100%; max-height: 17vh; display: block; margin: 0 auto; }
+  .view-cap { text-align: center; font-weight: 700; color: var(--ink-2); font-size: .9rem; }
+  .pad-body { fill: #2b2d42; stroke: #1d1e2c; stroke-width: 6; }
+  .pad-btn { fill: #1b1b22; stroke: #474a5e; stroke-width: 2; transition: fill .05s; }
+  .pad-btn.face { fill: #c2185b; stroke: #8e1043; }
+  .pad-btn.on { fill: #ffc83d !important; stroke: #fff; }
+  .pad-lbl { fill: #fff; font: 800 20px "Segoe UI", sans-serif; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+  .pad-btn.on + .pad-lbl, .on .pad-lbl { fill: #3a2a00; }
+  .stick-well { fill: #15151f; }
+  .stick-ring { fill: none; stroke-width: 6; filter: drop-shadow(0 0 6px var(--glow, #ff5c9a)); }
+  .stick-cap { fill: #3a3a46; stroke: #5b5e75; stroke-width: 3; }
+  .stick-cap.on { fill: #ffc83d; stroke: #fff; }
+  .trig-fill { fill: var(--red); }
+  .readout .src { font-weight: 700; margin: 6px 0 10px; }
+  .readout .rows { display: grid; gap: 6px; }
+  .readout .row { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 8px; font-size: .95rem; }
+  .readout .row b { font-weight: 800; }
+  .bar { height: 14px; background: #fff; border: 2px solid var(--line); border-radius: 7px; position: relative; overflow: hidden; }
+  .bar i { position: absolute; top: 0; bottom: 0; background: var(--red); }
+  .bar.mid::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: var(--line); }
+  #live-rumble { margin-top: 12px; width: 100%; }
+  #live-raw { font: 12px/1.4 Consolas, monospace; word-break: break-all; margin-top: 8px; }
+.side .tabs button { min-height: 48px; }
+  .facts .pill.wide { grid-column: 1 / -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .facts .pill .pdot { width: 14px; height: 14px; margin: 0 4px 0 3px; vertical-align: -1px; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .chip { min-height: 48px; padding: 4px 14px 8px; }
+
+  /* Toggle: Kenney checkbox */
+  .toggle { margin-left: auto; -webkit-appearance: none; appearance: none; width: 44px; height: 44px; margin-top: 0; cursor: pointer;
+    background: url("assets/kenney/ui-pack/PNG/Grey/Default/check_square_grey.png") center / contain no-repeat; }
+  .toggle:checked { background-image: url("assets/kenney/ui-pack/PNG/Green/Default/check_square_color_checkmark.png"); }
+
+  /* Kenney glyphs: white artwork, so they sit on a dark badge */
+  .glyph { width: 40px; height: 40px; flex: none; background: #2b2d42; border-radius: 10px; padding: 4px; image-rendering: auto; }
+  h2 .glyph { width: 44px; height: 44px; }
+
+  /* Lights */
+  .lights { display: grid; grid-template-columns: 170px 1fr; gap: 22px; align-items: center; margin-top: 14px; }
+  .glow { width: 170px; height: 170px; border-radius: 50%; display: grid; place-items: center; background: #2b2d42;
+    box-shadow: inset 0 0 0 6px #1d1e2c; position: relative; overflow: hidden; }
+  .glow::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, var(--c, #ff5c9a) 0%, color-mix(in srgb, var(--c, #ff5c9a) 40%, transparent) 40%, transparent 68%); opacity: var(--o, 1); }
+  .glow.breathe::before { animation: breathe 2.4s ease-in-out infinite; }
+  .glow.rainbow::before { animation: rainbow 4s linear infinite; }
+  @keyframes breathe { 50% { opacity: .25; } }
+  @keyframes rainbow { from { filter: hue-rotate(0); } to { filter: hue-rotate(360deg); } }
+  .glow img { width: 64px; height: 64px; position: relative; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+  .swatch { width: 52px; height: 52px; min-height: 0; padding: 0; border-radius: 50%; border: 4px solid #fff; border-image: none; box-shadow: 0 4px 0 #0002, 0 0 0 2px var(--line); }
+  .swatch:active { transform: translateY(2px); border-image: none; }
+  .swatch[aria-pressed="true"] { box-shadow: 0 0 0 4px var(--ink); }
+  .swatch.custom { position: relative; overflow: hidden; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
+  .swatch.custom input { position: absolute; inset: -10px; opacity: 0; cursor: pointer; }
+  @media (max-width: 560px) { .lights { grid-template-columns: 1fr; justify-items: center; } }
+
+  .stick-wrap { display: grid; grid-template-columns: 1fr 200px; gap: 20px; align-items: start; }
+  .curve { width: 200px; height: 200px; background: #fff; border: 3px solid var(--line); border-radius: 12px; }
+  @media (max-width: 560px) { .stick-wrap { grid-template-columns: 1fr; } .curve { justify-self: center; } }
+
+  select { font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; -webkit-appearance: none; appearance: none;
+    padding: 8px 38px 8px 12px; border: 2px solid #b9b9c8; border-bottom-width: 5px; border-radius: 10px;
+    background: #fff url("assets/kenney/ui-pack/PNG/Extra/Default/icon_arrow_down_dark.png") right 10px center / 18px no-repeat; }
+  .remap { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 14px; }
+  .remap > div { display: flex; align-items: center; gap: 10px; background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 6px 8px; }
+  .remap select { margin-left: auto; max-width: 9.5em; }
+  .chip .glyph { width: 30px; height: 30px; padding: 2px; border-radius: 8px; vertical-align: middle; margin-right: 6px; }
+
+  /* Tabs: Kenney grey, current one red */
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; position: sticky; top: 0; padding: 8px 0; z-index: 5; background: var(--blue); }
+  .tabs button { display: flex; align-items: center; gap: 6px; color: var(--ink); text-shadow: none; padding: 0 6px 4px; min-height: 48px;
+    border-image-source: url("assets/kenney/ui-pack/PNG/Grey/Default/button_rectangle_depth_flat.png"); }
+  .tabs button[aria-selected="true"] { color: #fff; text-shadow: 0 2px 0 #0003; border-image-source: url("assets/kenney/ui-pack/PNG/Red/Default/button_rectangle_depth_flat.png"); }
+  .tabs .glyph { width: 28px; height: 28px; padding: 3px; border-radius: 8px; }
+
+  .banner { background: #ffc83d; color: #3a2a00; border-radius: 10px; padding: 10px 16px; margin-bottom: 16px; font-weight: 700; box-shadow: 0 4px 0 #c99418; }
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 140%); background: #2b2d42; color: #fff;
+    padding: 14px 22px; border-radius: 12px; font-weight: 700; transition: transform .25s, opacity .25s; max-width: 90vw;
+    opacity: 0; pointer-events: none; box-shadow: 0 4px 0 #0005;
+  }
+  .toast.show { transform: translate(-50%, 0); opacity: 1; }
+  .hidden { display: none !important; }
+  footer { color: #fff; text-align: center; font-size: .85rem; opacity: .9; }
+  footer a { color: #fff; }
+
+  /* ---- Desktop layout: sidebar + one screen per tab, no page scrolling ---- */
+  :root { font-size: 18px; }
+  html, body { height: 100%; }
+  body { overflow: hidden; }
+  main.shell { min-width: 0; max-width: none; margin: 0; padding: 18px; height: 100vh; display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 18px; }
+  .side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .brand { display: flex; align-items: center; gap: 12px; color: #fff; }
+  .brand .logo { width: 56px; height: 56px; padding: 7px; border-radius: 14px; box-shadow: 0 4px 0 #1f5e98; }
+  .brand h1 { font-size: 1.6rem; }
+  .brand .sub { font-weight: 700; }
+  .side .status { margin-left: 0; }
+  .tabs { position: static; flex-direction: column; flex-wrap: nowrap; background: none; padding: 0; margin: 0; gap: 4px; }
+  .tabs button { width: 100%; justify-content: flex-start; font-size: 1.1rem; min-height: 54px; padding: 2px 10px 6px; }
+  .tab-dot { width: 28px; height: 28px; border-radius: 50%; flex: none; background: conic-gradient(#ff5c9a, #ffc93c, #6ee07a, #4d96ff, #9b6bff, #ff5c9a); box-shadow: 0 0 0 3px #2b2d42; }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .facts .pill { font-size: .95rem; padding: 6px 10px; }
+  .side-foot { display: flex; gap: 6px; margin-top: auto; }
+  .side-foot button { flex: 1; }
+  button.small { font-size: .95rem; min-height: 46px; padding: 2px 6px 6px; }
+  .credit { color: #fff; font-size: .75rem; opacity: .85; }
+  .side-foot.hidden + .credit { margin-top: auto; }
+
+  .content { min-height: 0; min-width: 0; overflow: auto; }
+  #app, [data-panel] { height: 100%; }
+  [data-panel] > .card, .cols-2 > .card { margin: 0; }
+  .card { margin-bottom: 0; }
+  .cols-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+  .hello { max-width: 640px; margin: 60px auto 0; }
+  .banner { margin-bottom: 12px; }
+  #app:has(#demo-banner:not(.hidden)) [data-panel] { height: calc(100% - 60px); }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
+  .grid-2 .setting { background: none; border-top: 0; }
+  .stick-wrap { grid-template-columns: 1fr 260px; margin-top: 6px; }
+  .curve { width: 260px; height: 260px; }
+
+  .lights { grid-template-columns: 220px 1fr 220px; gap: 28px; align-items: start; }
+  .glow { width: 220px; height: 220px; background: #2b2d42; display: flex; align-items: center; justify-content: center; gap: 18px; }
+  .glow .ring { width: 74px; height: 74px; border-radius: 50%; position: relative; z-index: 1;
+    background: radial-gradient(circle, #15151f 0 52%, transparent 53%); box-shadow: 0 0 0 7px var(--c, #ff5c9a), 0 0 24px 8px var(--c, #ff5c9a); opacity: var(--o, 1); }
+  .glow::before { display: none; }
+  .glow.breathe .ring { animation: breathe 2.4s ease-in-out infinite; }
+  .glow.rainbow .ring { animation: rainbow 4s linear infinite; }
+  .swatches { margin-top: 8px; }
+  .chips.col { flex-direction: column; }
+  .chips.col .chip { width: 100%; }
+
+  .buttons-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; align-items: start; }
+  .remap { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+  .remap > div { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; }
+  .remap .who { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1.05rem; }
+  .remap select { margin-left: 0; max-width: none; width: 100%; padding: 4px 30px 4px 8px; font-size: .95rem; }
+  #turbo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  #turbo .chip { width: 100%; min-width: 0; padding: 0 2px 4px; min-height: 50px; display: grid; place-items: center; }
+
+  /* ---- The pad's own printed labels, drawn ---- */
+  .pb { flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+    background: #1b1b22; color: #fff; font: 800 17px/1 "Segoe UI", sans-serif; box-shadow: 0 2px 0 #0006; }
+  .pb.face { background: #c2185b; font-size: 19px; }          /* magenta caps, white letters, like the pad */
+  .pb.sm { width: 28px; height: 28px; font-size: 15px; }
+  .pb.pill { width: 44px; height: 26px; border-radius: 13px; }
+  .pb.home { background: #1b1b22; font-size: 18px; font-weight: 900; }
+  .pb.shoulder { width: 46px; height: 28px; border-radius: 8px 8px 12px 12px; font-size: 14px; }
+  .pb.stick { background: radial-gradient(circle, #3a3a46 0 45%, #1b1b22 46%); font-size: 13px; }
+  .pb svg { width: 62%; height: 62%; }
+  .pb.pill svg { width: 22px; height: 22px; }
+
+  [data-panel="home"].cols-2 { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .side { overflow-y: auto; scrollbar-width: none; }
+  @media (max-height: 820px) { .tabs button { min-height: 48px; } .facts .pill { padding: 4px 10px; } .side { gap: 10px; } }
+  @media (max-height: 760px) { :root { font-size: 16px; } .curve { width: 220px; height: 220px; } .stick-wrap { grid-template-columns: 1fr 220px; } }
+</style>
+</head>
+<body>
+<main class="shell">
+  <aside class="side">
+    <div class="brand">
+      <img class="glyph logo" src="assets/kenney/input-prompts/Xbox Series/Default/controller_xboxseries.png" alt="">
+      <div><h1>Pad Pal</h1><p class="sub" id="pad-name-side">GameSir T4n</p></div>
+    </div>
+    <div class="status"><span class="dot" id="dot"></span><span id="conn">Not connected</span></div>
+    <nav class="tabs hidden" id="tabs" role="tablist" aria-orientation="vertical">
+      <button role="tab" data-tab="home" aria-selected="true"><img class="glyph" src="assets/kenney/ui-pack/PNG/Yellow/Default/star.png" alt="">Basics</button>
+      <button role="tab" data-tab="lights"><span class="tab-dot"></span>Lights</button>
+      <button role="tab" data-tab="sticks"><img class="glyph" src="assets/kenney/input-prompts/Xbox Series/Default/xbox_stick_l.png" alt="">Sticks</button>
+      <button role="tab" data-tab="triggers"><img class="glyph" src="assets/kenney/input-prompts/Xbox Series/Default/xbox_rt.png" alt="">Triggers</button>
+      <button role="tab" data-tab="buttons"><span class="pb face sm">A</span>Buttons</button>
+      <button role="tab" data-tab="test"><img class="glyph" src="assets/kenney/input-prompts/Xbox Series/Default/controller_xboxseries.png" alt="">Test</button>
+    </nav>
+    <div class="facts hidden" id="facts"></div>
+    <div class="side-foot hidden" id="side-foot">
+      <button class="soft small" id="btn-defaults">Reset all</button>
+      <button class="soft small" id="btn-disconnect">Disconnect</button>
+    </div>
+    <p class="credit">Art: Kenney (CC0)</p>
+  </aside>
+
+  <div class="content">
+    <section class="card hello" id="hello">
+      <img class="pad-art" src="assets/kenney/input-prompts/Xbox Series/Default/controller_xboxseries.png" alt="">
+      <h2>Say hi to your controller</h2>
+      <p class="muted">Plug it in with the cable, or connect it over Bluetooth. Then press <b>Connect</b> and pick it from the list.</p>
+      <div class="row-buttons">
+        <button id="btn-connect">Connect</button>
+        <button class="soft" id="btn-demo">Just looking</button>
+      </div>
+      <p class="muted" id="no-hid" style="margin-top:18px" hidden>This browser can't talk to controllers. Open Pad Pal in Microsoft Edge or Chrome.</p>
+    </section>
+
+    <div id="app" class="hidden">
+      <div class="banner hidden" id="demo-banner">Demo mode: nothing is sent to a controller.</div>
+
+      <section data-panel="home" class="cols-2">
+        <div class="card" id="general-a"></div>
+        <div class="card" id="general-b"></div>
+      </section>
+
+      <section data-panel="lights" class="hidden">
+        <div class="card">
+          <h2>Lights</h2>
+          <p class="muted">The glow around both sticks.</p>
+          <div class="lights">
+            <div class="glow" id="glow"><span class="ring"></span><span class="ring two"></span></div>
+            <div>
+              <div class="setting-head"><label>Colour</label></div>
+              <div class="swatches" id="swatches"></div>
+              <div class="setting" style="padding-bottom:0">
+                <div class="setting-head"><label for="bright">Brightness</label><span class="val" id="bright-val"></span></div>
+                <input type="range" id="bright" min="0" max="100">
+              </div>
+            </div>
+            <div>
+              <div class="setting-head"><label>Effect</label></div>
+              <div class="chips col" id="effects"></div>
+            </div>
+          </div>
+          <p class="help hidden" id="light-note">This firmware can't save colours yet, so the colour lasts until the controller reconnects.</p>
+        </div>
+      </section>
+
+      <section data-panel="sticks" class="hidden">
+        <div class="card">
+          <h2>Sticks</h2>
+          <p class="muted">How the sticks feel. The picture shows how far you push (across) against what the game gets (up).</p>
+          <div class="stick-wrap">
+            <div id="stick-settings" class="grid-2"></div>
+            <canvas class="curve" id="stick-curve" width="480" height="480" aria-label="Stick response curve"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <section data-panel="triggers" class="hidden">
+        <div class="card">
+          <h2>Triggers</h2>
+          <p class="muted">How far you press the triggers before they count.</p>
+          <div class="stick-wrap">
+            <div id="trigger-settings" class="grid-2"></div>
+            <canvas class="curve" id="trigger-curve" width="480" height="480" aria-label="Trigger response curve"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <section data-panel="buttons" class="hidden buttons-layout">
+        <div class="card">
+          <h2>Buttons</h2>
+          <p class="muted">Make any button act like another one. Pairing and mode combos always use the real buttons.</p>
+          <div class="remap" id="remap"></div>
+        </div>
+        <div class="card">
+          <h2>Turbo</h2>
+          <p class="muted">Repeats while held.</p>
+          <div id="turbo-rate"></div>
+          <div class="chips" id="turbo"></div>
+        </div>
+      </section>
+
+      <section data-panel="test" class="hidden test-layout">
+        <div class="card">
+          <h2>Test</h2>
+          <p class="muted">Press buttons, move the sticks and tilt the pad. The picture copies you.</p>
+          <div class="views">
+            <div class="view-front"><div class="tilt" id="tilt"><svg id="pad-front" viewBox="0 0 600 370" aria-label="Controller seen from the front"></svg></div><div class="view-cap">Front</div></div>
+            <div class="view-top"><svg id="pad-top" viewBox="0 0 600 170" aria-label="Controller seen from the top"></svg><div class="view-cap">Top (shoulders and triggers)</div></div>
+          </div>
+        </div>
+        <div class="card readout">
+          <h2>Live</h2>
+          <p class="src" id="live-src">Waiting for the pad…</p>
+          <div class="rows" id="live-rows"></div>
+          <button class="soft small" id="live-rumble">Test rumble</button>
+          <p class="help" id="live-raw"></p>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+'use strict';
+/* Protocol: c2-open-firmware docs/config-protocol.md (Apache-2.0); transport logic adapted from its tools/c2cfg.html. */
+const CMD = 0xC0;
+const OP = { INFO: 0, LIST: 1, GET: 2, SET: 3, DEFAULTS: 4, NAME_GET: 0x20, NAME_SET: 0x21 };
+const DEFAULT_NAME = 'Nova SI';
+const STATUS = { 1: 'unknown operation', 2: 'unknown setting', 3: 'value out of range', 4: 'not possible right now', 5: 'request too short' };
+const F_RESTART = 0x01;
+const HID_FILTERS = [{ vendorId: 0x2E8A, productId: 0x10C6 }];
+
+const BUTTONS = ['a', 'b', 'x', 'y', 'up', 'down', 'left', 'right', 'l3', 'r3', 'lb', 'rb',
+                 'paddle_l', 'paddle_r', 'start', 'back', 'guide', 'capture'];
+/* As printed on the T4n, held normally (Nintendo layout): south B, east A, west Y, north X. Slots are by position. */
+const BUTTON_LABEL = { a: 'B', b: 'A', x: 'Y', y: 'X', up: 'Up', down: 'Down', left: 'Left', right: 'Right',
+  l3: 'L stick', r3: 'R stick', lb: 'LB', rb: 'RB', paddle_l: 'Circle', paddle_r: 'Back R', start: 'Plus', back: 'Minus',
+  guide: 'Home', capture: 'Capture' };
+/* The T4n has no back paddles; its small circle button uses the paddle_l slot. */
+const HIDDEN_BUTTONS = ['paddle_r'];
+const SHOWN = BUTTONS.filter(b => !HIDDEN_BUTTONS.includes(b));
+const ARROW = { up: 'M12 4 20 18H4z', down: 'M12 20 4 6h16z', left: 'M4 12 18 4v16z', right: 'M20 12 6 20V4z' };
+function badge(b) {
+  const svg = d => { const n = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); n.setAttribute('viewBox', '0 0 24 24'); n.innerHTML = d; return n; };
+  if ('ayxb'.includes(b) && b.length === 1) return el('span', { class: 'pb face', 'aria-hidden': 'true' }, BUTTON_LABEL[b]);
+  if (ARROW[b]) return el('span', { class: 'pb', 'aria-hidden': 'true' }, svg(`<path d="${ARROW[b]}" fill="#fff"/>`));
+  if (b === 'start') return el('span', { class: 'pb', 'aria-hidden': 'true' }, '+');
+  if (b === 'back') return el('span', { class: 'pb', 'aria-hidden': 'true' }, '−');
+  if (b === 'guide') return el('span', { class: 'pb home', 'aria-hidden': 'true' }, 'G');
+  if (b === 'paddle_l') return el('span', { class: 'pb pill', 'aria-hidden': 'true' }, svg('<circle cx="12" cy="12" r="6" fill="none" stroke="#fff" stroke-width="2.6"/>'));
+  if (b === 'capture') return el('span', { class: 'pb pill', 'aria-hidden': 'true' }, svg('<rect x="4" y="7" width="16" height="12" rx="2" fill="none" stroke="#fff" stroke-width="2.2"/><circle cx="12" cy="13" r="3" fill="#fff"/><path d="M9 7l1.5-2.5h3L15 7" fill="#fff"/>'));
+  if (b === 'l3' || b === 'r3') return el('span', { class: 'pb stick', 'aria-hidden': 'true' }, b === 'l3' ? 'L' : 'R');
+  if (b === 'lb' || b === 'rb') return el('span', { class: 'pb shoulder', 'aria-hidden': 'true' }, BUTTON_LABEL[b]);
+  return el('span', { class: 'pb', 'aria-hidden': 'true' }, '?');
+}
+const GLYPH_DIR = 'assets/kenney/input-prompts/Xbox Series/Default/';
+const GLYPH = { a: 'xbox_button_color_a', b: 'xbox_button_color_b', x: 'xbox_button_color_x', y: 'xbox_button_color_y',
+  up: 'xbox_dpad_up', down: 'xbox_dpad_down', left: 'xbox_dpad_left', right: 'xbox_dpad_right', l3: 'xbox_ls', r3: 'xbox_rs',
+  lb: 'xbox_lb', rb: 'xbox_rb', paddle_l: 'xbox_elite_paddle_bottom_left', paddle_r: 'xbox_elite_paddle_bottom_right',
+  start: 'xbox_button_menu', back: 'xbox_button_view', guide: 'xbox_guide', capture: 'xbox_button_share' };
+const glyph = badge;
+const MODES = { 0: 'Steam', 1: 'Xbox', 2: 'PlayStation', 3: 'Switch' };
+
+/* How each setting is shown. Unknown ones get a slider with their raw value. */
+const META = {
+  mode:          { label: 'Pretend to be', kind: 'chips', opts: MODES, help: 'What the computer or console thinks is plugged in. The controller restarts.' },
+  rumble_level:  { label: 'Rumble', kind: 'chips', opts: { 0: 'Off', 1: 'Light', 2: 'Medium', 3: 'Strong', 4: 'Max' } },
+  idle_off_min:  { label: 'Sleep when idle after', kind: 'range', fmt: v => v ? `${v} min` : 'never', help: 'Saves battery when you forget it on.' },
+  profile:       { label: 'Profile', kind: 'chips', opts: { 0: '1', 1: '2', 2: '3', 3: '4' }, help: 'Each profile has its own sticks, triggers and buttons.' },
+  stick_deadzone:      { label: 'Dead zone', kind: 'range', fmt: v => `${v}%`, group: 'stick', help: 'Ignore tiny wobbles in the middle. Raise it if your character drifts.' },
+  stick_outer:         { label: 'Reach max early', kind: 'range', fmt: v => `${v}%`, group: 'stick', help: 'Full speed this far before the edge.' },
+  stick_anti_deadzone: { label: 'Anti-dead zone', kind: 'range', fmt: v => `${v}%`, group: 'stick', help: 'For games that already have their own dead zone.' },
+  stick_curve:         { label: 'Feel', kind: 'chips', opts: { 0: 'Direct', 1: 'Smooth', 2: 'Precise', 3: 'Very precise' }, group: 'stick', help: 'Precise = slower near the middle, good for aiming.' },
+  trigger_deadzone:    { label: 'Dead zone', kind: 'range', fmt: v => `${v}%`, group: 'trigger' },
+  trigger_outer:       { label: 'Reach max early', kind: 'range', fmt: v => `${v}%`, group: 'trigger' },
+  hair_trigger:        { label: 'Hair trigger', kind: 'toggle', group: 'trigger', help: 'A tiny press counts as a full press. Great for shooters.' },
+  turbo_rate:          { label: 'Turbo speed', kind: 'range', fmt: v => `${v} presses/s` },
+  led_brightness: { hidden: true }, led_r: { hidden: true }, led_g: { hidden: true }, led_b: { hidden: true }, led_effect: { hidden: true },
+  link: { hidden: true },
+};
+const SWATCHES = ['#ff5c9a', '#ff7a45', '#ffc93c', '#6ee07a', '#36d1c4', '#4d96ff', '#9b6bff', '#ffffff'];
+const EFFECTS = { 0: 'Steady', 1: 'Breathing', 2: 'Rainbow', 3: 'Off' };
+
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const u16 = (b, i) => b[i] | b[i + 1] << 8;
+const str = (b, i, n) => new TextDecoder().decode(b.slice(i, i + n)).split('\0')[0];
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat()) if (k != null) e.append(k);
+  return e;
+}
+let toastTimer;
+function toast(msg) {
+  $('toast').textContent = msg; $('toast').classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 3500);
+}
+
+/* ---- Talking to the controller ---------------------------------------- */
+class HidLink {
+  constructor(dev) { this.dev = dev; }
+  async open() {
+    if (!this.dev.opened) await this.dev.open();
+    this.dev.addEventListener('inputreport', e => {
+      if (e.reportId === 0x01) { if (this.onInput) this.onInput(new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength)); return; }
+      if (e.reportId !== 0x02) return;
+      const d = new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength);
+      if (d[0] === CMD && this.onReply) this.onReply(d.slice());
+    });
+    navigator.hid.addEventListener('disconnect', e => { if (e.device === this.dev && this.onClose) this.onClose(); });
+  }
+  send(body) { return this.dev.sendReport(0x03, body); }
+  sendRaw(bytes) { const b = new Uint8Array(47); b.set(bytes); return this.dev.sendReport(0x03, b); }
+  async close() { try { await this.dev.close(); } catch (_) {} }
+}
+
+class Pad {
+  constructor(link) {
+    this.link = link; this.seq = Math.floor(Math.random() * 256); this.queue = Promise.resolve();
+    link.onReply = d => { const w = this.waiting; if (w && d[1] === w.seq && d[2] === w.op) { this.waiting = null; w.resolve(d); } };
+  }
+  request(op, payload = []) {
+    const run = async () => {
+      const seq = this.seq = (this.seq + 1) & 0xFF;
+      const body = new Uint8Array(47); body.set([CMD, seq, op, ...payload]);
+      for (let t = 0; t < 4; t++) {
+        const got = new Promise(resolve => { this.waiting = { seq, op, resolve }; });
+        await this.link.send(body);
+        const d = await Promise.race([got, sleep(400).then(() => null)]);
+        if (!d) continue;
+        if (d[3] && d[3] !== 6) throw new Error(STATUS[d[3]] || `error ${d[3]}`);
+        return d.slice(4);
+      }
+      this.waiting = null; throw new Error("the controller didn't answer");
+    };
+    const r = this.queue.then(run, run); this.queue = r.catch(() => {}); return r;
+  }
+}
+
+/* A pretend controller so the app can be tried without one. */
+class DemoPad {
+  constructor() {
+    const mk = (key, name, min, max, def, flags = 0) => ({ key, name, min, max, def, value: def, flags });
+    this.settings = [
+      mk(1, 'rumble_level', 0, 4, 3), mk(2, 'mode', 0, 3, 1, F_RESTART), mk(3, 'idle_off_min', 0, 60, 10), mk(4, 'profile', 0, 3, 0),
+      mk(0x10, 'stick_deadzone', 0, 50, 4, 2), mk(0x11, 'stick_outer', 0, 30, 0, 2), mk(0x12, 'stick_anti_deadzone', 0, 50, 0, 2),
+      mk(0x13, 'stick_curve', 0, 3, 0, 2), mk(0x14, 'trigger_deadzone', 0, 50, 0, 2), mk(0x15, 'trigger_outer', 0, 30, 0, 2),
+      mk(0x16, 'hair_trigger', 0, 1, 0, 2), mk(0x17, 'turbo_rate', 1, 30, 10, 2),
+      mk(0x20, 'led_r', 0, 255, 255), mk(0x21, 'led_g', 0, 255, 92), mk(0x22, 'led_b', 0, 255, 154),
+      mk(0x23, 'led_brightness', 0, 100, 70), mk(0x24, 'led_effect', 0, 3, 0),
+      ...BUTTONS.map((b, i) => mk(0x40 + i, `map_${b}`, 0, 18, i, 2)),
+      ...BUTTONS.map((b, i) => mk(0x60 + i, `turbo_${b}`, 0, 1, 0, 2)),
+    ];
+    this.info = { board: 'GameSir T4n', mode: 1, usb: true, percent: 82, plug: 2, release: 'demo', name: DEFAULT_NAME, nameCustom: false };
+  }
+}
+
+let pad = null, demo = false, info = null, settings = [], byName = {};
+
+async function set(name, v) {
+  const s = byName[name]; if (!s) return;
+  if (demo) { s.value = v; return; }
+  const p = await pad.request(OP.SET, [s.key, v & 0xFF, v >> 8]);
+  s.value = u16(p, 1);
+}
+
+async function connect() {
+  if (!('hid' in navigator)) { $('no-hid').hidden = false; return; }
+  let dev;
+  try { [dev] = await navigator.hid.requestDevice({ filters: HID_FILTERS }); } catch (_) { return; }
+  if (!dev) return;
+  const link = new HidLink(dev);
+  try { await link.open(); } catch (e) { toast(`Couldn't open it: ${e.message}`); return; }
+  link.onClose = () => { toast('The controller went away.'); reset(); };
+  link.onInput = parseSInput;
+  pad = new Pad(link);
+  try {
+    $('conn').textContent = 'Saying hello…';
+    const p = await pad.request(OP.INFO);
+    info = { board: str(p, 17, 16), mode: p[33], usb: !!p[34], percent: p[37], plug: p[38], count: p[39],
+             release: p[0] >= 3 ? `${p[43]}.${p[44]}.${p[45]}` : '' };
+    settings = [];
+    for (let i = 0; i < info.count; i++) {
+      const q = await pad.request(OP.LIST, [i]);
+      settings.push({ key: q[0], flags: q[1], min: u16(q, 2), max: u16(q, 4), def: u16(q, 6), value: u16(q, 8), name: str(q, 10, 24) });
+      $('conn').textContent = `Reading settings ${i + 1}/${info.count}`;
+    }
+    /* Pad name: newer firmware only. Older firmware answers "unknown operation", so the field stays hidden. */
+    try { const n = await pad.request(OP.NAME_GET); info.name = str(n, 0, 20); info.nameCustom = n[20] === 1; } catch (_) { info.name = null; }
+    start();
+  } catch (e) { toast(`Hmm, ${e.message}. Is it in Steam mode?`); await link.close(); reset(); }
+}
+
+function startDemo() {
+  demo = true; const d = new DemoPad(); info = d.info; settings = d.settings; start();
+}
+
+function start() {
+  byName = Object.fromEntries(settings.map(s => [s.name, s]));
+  $('hello').classList.add('hidden'); $('app').classList.remove('hidden');
+  ['tabs', 'facts', 'side-foot'].forEach(id => $(id).classList.remove('hidden'));
+  $('demo-banner').classList.toggle('hidden', !demo);
+  $('dot').classList.add('on');
+  $('pad-name-side').textContent = info.name || 'GameSir T4n';
+  $('conn').textContent = demo ? 'Demo' : `Connected · ${info.usb ? 'cable' : 'Bluetooth'}`;
+  renderAll();
+}
+
+function reset() {
+  pad = null; demo = false;
+  $('app').classList.add('hidden'); $('hello').classList.remove('hidden');
+  ['tabs', 'facts', 'side-foot'].forEach(id => $(id).classList.add('hidden'));
+  $('dot').classList.remove('on'); $('conn').textContent = 'Not connected'; $('pad-name-side').textContent = 'GameSir T4n';
+}
+
+/* ---- Building the screens --------------------------------------------- */
+function settingRow(s, onChange) {
+  const m = META[s.name] || { label: s.name.replace(/_/g, ' '), kind: s.max === 1 ? 'toggle' : 'range' };
+  const fmt = v => m.fmt ? m.fmt(v) : m.kind === 'chips' ? (m.opts[v] ?? v) : `${v}`;
+  const id = `s-${s.name}`;
+  const val = el('span', { class: 'val' }, fmt(s.value));
+  const commit = async (v, after) => {
+    if (s.flags & F_RESTART && !confirm(`${m.label}: ${fmt(v)}?\nThe controller will restart and reconnect.`)) { after?.(false); return; }
+    try { await set(s.name, v); val.textContent = fmt(s.value); after?.(true); onChange?.(); renderFacts(); refreshSummary(); if (s.flags & F_RESTART && !demo) { toast('Restarting… connect again in a moment.'); setTimeout(reset, 400); } }
+    catch (e) { toast(`${m.label}: ${e.message}`); after?.(false); }
+  };
+  const head = el('div', { class: 'setting-head' }, el('label', { for: id }, m.label));
+  let body = null;
+  if (m.kind === 'toggle') {
+    const input = el('input', { type: 'checkbox', class: 'toggle', id, role: 'switch', checked: !!s.value });
+    input.addEventListener('change', () => commit(input.checked ? 1 : 0, ok => { if (!ok) input.checked = !!s.value; }));
+    head.append(input);
+  } else if (m.kind === 'chips') {
+    head.querySelector('label').removeAttribute('for');
+    body = el('div', { class: 'chips', role: 'group', 'aria-label': m.label },
+      Object.entries(m.opts).filter(([k]) => +k >= s.min && +k <= s.max).map(([k, label]) => {
+        const b = el('button', { class: 'chip', 'aria-pressed': String(+k === s.value) }, label);
+        b.addEventListener('click', () => commit(+k, ok => { if (ok) body.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === b))); }));
+        return b;
+      }));
+  } else {
+    head.append(val);
+    const input = el('input', { type: 'range', id, min: s.min, max: s.max, value: s.value });
+    input.addEventListener('input', () => { val.textContent = fmt(+input.value); if (m.group) drawCurves({ [s.name]: +input.value }); });
+    input.addEventListener('change', () => commit(+input.value, ok => { if (!ok) { input.value = s.value; fillRange(input); } }));
+    body = input;
+  }
+  return el('div', { class: 'setting' }, head, body, m.help ? el('div', { class: 'help' }, m.help) : null);
+}
+
+/* Sidebar tiles. Read from the live settings, so they follow every change. */
+function renderFacts() {
+  const plug = { 2: 'charging', 3: 'full', 4: 'on battery' }[info.plug] || '';
+  const mode = byName.mode ? byName.mode.value : info.mode;
+  const prof = byName.profile ? byName.profile.value : null;
+  $('facts').replaceChildren(
+    el('div', { class: 'pill' }, el('span', {}, 'Battery'), `${info.percent}% ${plug}`),
+    el('div', { class: 'pill' }, el('span', {}, 'Acting as'), MODES[mode] ?? '?'),
+    prof != null ? el('div', { class: 'pill wide' }, el('span', {}, 'Profile'),
+      el('i', { class: 'pdot', style: `--pc:${profiles[prof].color}`, 'aria-hidden': 'true' }), ` ${prof + 1} · ${profiles[prof].name}`) : null,
+    el('div', { class: 'pill wide' }, el('span', {}, 'Connected by'), (info.usb ? 'Cable' : 'Bluetooth') + (info.release ? ` · firmware ${info.release}` : '')));
+}
+
+/* ---- Profiles: a name and colour for each slot. The controller only knows numbers,
+   so these live in this browser (localStorage). ----------------------------------- */
+const PROFILE_COLOURS = ['#e8384f', '#ff7a45', '#f2b705', '#2ba84a', '#1fa2c9', '#4d6bff', '#9b6bff', '#d63fa8'];
+const PROFILE_DEFAULTS = [
+  { name: 'Everyday', color: '#e8384f' }, { name: 'Shooters', color: '#4d6bff' },
+  { name: 'Racing', color: '#f2b705' }, { name: 'Retro', color: '#2ba84a' }];
+let profiles = (() => {
+  try { const p = JSON.parse(localStorage.getItem('padpal-profiles')); if (Array.isArray(p) && p.length === 4) return p.map((x, i) => ({ ...PROFILE_DEFAULTS[i], ...x })); } catch (_) {}
+  return PROFILE_DEFAULTS.map(p => ({ ...p }));
+})();
+const saveProfiles = () => { try { localStorage.setItem('padpal-profiles', JSON.stringify(profiles)); } catch (_) {} };
+
+/* One line describing what the active profile does, from its live settings. */
+function profileSummary() {
+  const v = n => byName[n]?.value, bits = [];
+  if (byName.stick_curve) bits.push(['Sticks', `${META.stick_curve.opts[v('stick_curve')] ?? '?'}, dead zone ${v('stick_deadzone') ?? 0}%`]);
+  if (byName.trigger_deadzone) bits.push(['Triggers', v('hair_trigger') ? 'hair trigger' : `dead zone ${v('trigger_deadzone')}%`]);
+  const moved = SHOWN.filter((b, i) => byName[`map_${b}`] && v(`map_${b}`) !== BUTTONS.indexOf(b)).length;
+  const turbo = SHOWN.filter(b => v(`turbo_${b}`)).length;
+  bits.push(['Buttons', moved ? `${moved} changed` : 'as printed']);
+  if (turbo) bits.push(['Turbo', `${turbo} button${turbo > 1 ? 's' : ''}`]);
+  return bits.flatMap(([k, t], i) => [i ? ' · ' : '', el('b', {}, k + ': '), t]);
+}
+
+function profileBlock(s) {
+  const cur = s.value, p = profiles[cur];
+  const chips = el('div', { class: 'chips prof-chips', role: 'group', 'aria-label': 'Profile' },
+    [0, 1, 2, 3].filter(k => k >= s.min && k <= s.max).map(k => {
+      const b = el('button', { class: 'chip', 'aria-pressed': String(k === cur), title: `Profile ${k + 1}` },
+        el('span', { class: 'pdot', style: `--pc:${profiles[k].color}`, 'aria-hidden': 'true' }),
+        el('span', { class: 'num' }, `${k + 1}`), profiles[k].name);
+      b.addEventListener('click', async () => {
+        if (k === s.value) return;
+        try { await set('profile', k); renderAll(); } catch (e) { toast(`Profile: ${e.message}`); }
+      });
+      return b;
+    }));
+  const name = el('input', { type: 'text', id: 'prof-name', maxlength: 16, value: p.name, 'aria-label': `Name for profile ${cur + 1}`, spellcheck: 'false' });
+  const rename = () => {
+    p.name = name.value.trim() || PROFILE_DEFAULTS[cur].name; saveProfiles();
+    const chip = chips.children[cur]; if (chip) chip.lastChild.textContent = p.name;
+    renderFacts();
+  };
+  name.addEventListener('input', rename);
+  name.addEventListener('change', () => { rename(); name.value = p.name; });
+  name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
+  const cols = el('div', { class: 'prof-cols', role: 'group', 'aria-label': 'Profile colour' }, PROFILE_COLOURS.map(c => {
+    const b = el('button', { style: `--pc:${c}`, 'aria-label': `Colour ${c}`, 'aria-pressed': String(c === p.color) });
+    b.addEventListener('click', () => { p.color = c; saveProfiles(); renderAll(); });
+    return b;
+  }));
+  return el('div', { class: 'setting' },
+    el('div', { class: 'setting-head' }, el('label', {}, 'Profile')),
+    chips,
+    el('div', { class: 'prof-edit' }, el('label', { for: 'prof-name' }, 'Profile name'), name, cols),
+    el('div', { class: 'prof-sum', id: 'prof-sum', style: `--pc:${p.color}` }, ...profileSummary()),
+    el('div', { class: 'help' }, 'Each profile has its own sticks, triggers and buttons. Names and colours are saved on this PC.'));
+}
+const refreshSummary = () => { const n = $('prof-sum'); if (n) n.replaceChildren(...profileSummary()); };
+
+/* ---- Pad name (what Bluetooth shows) ---------------------------------- */
+function nameBlock() {
+  const input = el('input', { type: 'text', id: 'pad-name', maxlength: 19, value: info.name || '', spellcheck: 'false', placeholder: DEFAULT_NAME });
+  const save = el('button', { class: 'small' }, 'Save name');
+  const back = el('button', { class: 'soft small', title: `Go back to "${DEFAULT_NAME}"` }, 'Reset');
+  const clean = v => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '').slice(0, 19);
+  input.addEventListener('input', () => { const c = clean(input.value); if (c !== input.value) input.value = c; });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') save.click(); });
+  const commit = async name => {
+    if (name === (info.name || '')) { toast('That is already its name.'); return; }
+    if (!confirm(`Rename the pad to "${name || DEFAULT_NAME}"?\nIt will restart. Windows keeps showing the old name until you remove the pad in Bluetooth settings and pair it again.`)) return;
+    try {
+      if (demo) { info.name = name || DEFAULT_NAME; info.nameCustom = !!name; }
+      else { const r = await pad.request(OP.NAME_SET, [...new TextEncoder().encode(name)]); info.name = str(r, 0, 20) || name || DEFAULT_NAME; }
+      $('pad-name-side').textContent = info.name; input.value = info.name;
+      if (demo) toast(`Renamed to "${info.name}" (demo).`);
+      else { toast(`Saved "${info.name}". Restarting… remove and re-pair it in Windows to see the new name.`); setTimeout(reset, 400); }
+    } catch (e) { toast(`Name: ${e.message}`); }
+  };
+  save.addEventListener('click', () => { const v = clean(input.value.trim()); if (!v) { toast('Type a name first, or press Reset.'); return; } commit(v); });
+  back.addEventListener('click', () => commit(''));
+  return el('div', { class: 'setting' },
+    el('div', { class: 'setting-head' }, el('label', { for: 'pad-name' }, 'Pad name')),
+    el('div', { class: 'prof-edit name-edit' }, input, save, back),
+    el('div', { class: 'help' }, 'What Bluetooth shows. After a rename, remove the pad in Windows Bluetooth settings and pair it again.'));
+}
+
+/* ---- Rumble test ------------------------------------------------------- */
+const RUMBLE_POWER = [0, 90, 150, 210, 255];
+let rumbleBusy = false;
+async function testRumble(btn) {
+  if (rumbleBusy) return;
+  const lvl = byName.rumble_level ? byName.rumble_level.value : 3;
+  if (lvl === 0) { toast('Rumble is set to Off. Pick a strength first.'); return; }
+  const k = RUMBLE_POWER[lvl] ?? 200;
+  rumbleBusy = true; btn.classList.add('buzz');
+  try {
+    if (!demo) await pad.link.sendRaw([0x01, 0x02, k, 0, k, 0]);
+    await sleep(800);
+    if (!demo) await pad.link.sendRaw([0x01, 0x02, 0, 0, 0, 0]);
+    if (demo) toast('Demo: a real pad would buzz now.');
+  } catch (e) { toast(`Rumble: ${e.message}`); }
+  finally { rumbleBusy = false; btn.classList.remove('buzz'); }
+}
+
+function renderAll() {
+  renderFacts();
+
+  const shown = s => byName[s] && !META[s]?.hidden;
+  $('general-a').replaceChildren(el('h2', {}, 'Controller'),
+    info.name != null ? nameBlock() : null,
+    ...['mode'].filter(shown).map(n => settingRow(byName[n])),
+    byName.profile ? profileBlock(byName.profile) : null);
+  $('general-b').replaceChildren(el('h2', {}, 'Comfort'),
+    ...['rumble_level', 'idle_off_min'].filter(shown).map(n => settingRow(byName[n])));
+  if (byName.rumble_level) {
+    const t = el('button', { class: 'soft small rumble-test' }, 'Test rumble');
+    t.addEventListener('click', () => testRumble(t));
+    $('general-b').querySelector('.setting .setting-head').append(t);
+  }
+
+  $('stick-settings').replaceChildren(...settings.filter(s => META[s.name]?.group === 'stick').map(s => settingRow(s, drawCurves)));
+  $('trigger-settings').replaceChildren(...settings.filter(s => META[s.name]?.group === 'trigger').map(s => settingRow(s, drawCurves)));
+  drawCurves();
+
+  const targets = Object.fromEntries(BUTTONS.map((b, i) => [i, BUTTON_LABEL[b]]).filter(([i]) => !HIDDEN_BUTTONS.includes(BUTTONS[i])).concat([[18, 'Nothing']]));
+  $('remap').replaceChildren(...SHOWN.map(b => byName[`map_${b}`]).filter(Boolean).map((s, _, all) => {
+    const name = s.name.slice(4);
+    const sel = el('select', { 'aria-label': `${BUTTON_LABEL[name]} acts as` },
+      Object.entries(targets).map(([k, l]) => el('option', { value: k, selected: +k === s.value }, l)));
+    sel.addEventListener('change', async () => { try { await set(s.name, +sel.value); refreshSummary(); } catch (e) { toast(e.message); sel.value = s.value; } });
+    return el('div', {}, el('div', { class: 'who' }, glyph(name), BUTTON_LABEL[name]), sel);
+  }));
+  $('turbo-rate').replaceChildren(byName.turbo_rate ? settingRow(byName.turbo_rate) : '');
+  $('turbo').replaceChildren(...SHOWN.map(b => byName[`turbo_${b}`]).filter(Boolean).map(s => {
+    const b = el('button', { class: 'chip', 'aria-pressed': String(!!s.value), 'aria-label': `Turbo ${BUTTON_LABEL[s.name.slice(6)]}`, title: BUTTON_LABEL[s.name.slice(6)] }, glyph(s.name.slice(6)));
+    b.addEventListener('click', async () => { try { await set(s.name, s.value ? 0 : 1); b.setAttribute('aria-pressed', String(!!s.value)); refreshSummary(); } catch (e) { toast(e.message); } });
+    return b;
+  }));
+  renderLights();
+  document.querySelectorAll('input[type=range]').forEach(fillRange);
+}
+/* Paint the red part of a slider's track up to its value. */
+function fillRange(r) { const span = (+r.max - +r.min) || 1; r.style.setProperty('--p', `${(+r.value - +r.min) / span * 100}%`); }
+document.addEventListener('input', e => { if (e.target.matches?.('input[type=range]')) fillRange(e.target); });
+
+/* ---- Lights ----------------------------------------------------------- */
+const hex = (r, g, b) => '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('');
+let light = { color: '#ff5c9a', bright: 70, effect: 0 };
+
+function renderLights() {
+  const saved = byName.led_r && byName.led_g && byName.led_b;
+  $('light-note').classList.toggle('hidden', !!saved || demo);
+  if (saved) light.color = hex(byName.led_r.value, byName.led_g.value, byName.led_b.value);
+  if (byName.led_brightness) light.bright = byName.led_brightness.value;
+  if (byName.led_effect) light.effect = byName.led_effect.value;
+
+  const custom = el('label', { class: 'swatch custom', title: 'Any colour' }, el('input', { type: 'color', value: light.color, 'aria-label': 'Pick any colour' }));
+  custom.querySelector('input').addEventListener('input', e => setLight({ color: e.target.value }, true));
+  custom.querySelector('input').addEventListener('change', e => setLight({ color: e.target.value }));
+  $('swatches').replaceChildren(...SWATCHES.map(c => {
+    const b = el('button', { class: 'swatch', style: `background:${c}`, 'aria-label': `Colour ${c}`, 'aria-pressed': String(c === light.color) });
+    b.addEventListener('click', () => setLight({ color: c }));
+    return b;
+  }), custom);
+  $('bright').value = light.bright; fillRange($('bright')); $('bright-val').textContent = `${light.bright}%`;
+  $('effects').replaceChildren(...Object.entries(EFFECTS)
+    .filter(([k]) => byName.led_effect || +k === 0 || +k === 3)
+    .map(([k, l]) => {
+      const b = el('button', { class: 'chip', 'aria-pressed': String(+k === light.effect) }, l);
+      b.addEventListener('click', () => setLight({ effect: +k }));
+      return b;
+    }));
+  paintGlow();
+}
+
+function paintGlow() {
+  const g = $('glow');
+  const off = light.effect === 3 || light.bright === 0;
+  g.style.setProperty('--c', off ? 'transparent' : light.color);
+  g.style.setProperty('--o', off ? 0 : .35 + .65 * light.bright / 100);
+  g.classList.toggle('breathe', light.effect === 1);
+  g.classList.toggle('rainbow', light.effect === 2);
+  document.querySelectorAll('#swatches .swatch:not(.custom)').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.style.background && b.getAttribute('aria-label') === `Colour ${light.color}`)));
+}
+
+let lightTimer;
+async function setLight(change, previewOnly) {
+  Object.assign(light, change); paintGlow();
+  if (previewOnly) return;
+  clearTimeout(lightTimer);
+  lightTimer = setTimeout(async () => {
+    const n = parseInt(light.color.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255;
+    try {
+      if (byName.led_r) {                       /* our firmware: saved on the controller */
+        await set('led_r', r); await set('led_g', g); await set('led_b', b);
+        await set('led_brightness', light.bright); if (byName.led_effect) await set('led_effect', light.effect);
+      } else if (!demo) {                       /* fallback: SInput colour command, until the next reconnect */
+        const k = light.effect === 3 ? 0 : light.bright / 100;
+        await pad.link.sendRaw([0x04, Math.round(r * k), Math.round(g * k), Math.round(b * k)]);
+      }
+    } catch (e) { toast(`Lights: ${e.message}`); }
+  }, 120);
+}
+$('bright').addEventListener('input', e => { $('bright-val').textContent = `${e.target.value}%`; setLight({ bright: +e.target.value }, true); });
+$('bright').addEventListener('change', e => setLight({ bright: +e.target.value }));
+
+/* ---- Curves ----------------------------------------------------------- */
+function val(name, live) { return live?.[name] ?? byName[name]?.value ?? 0; }
+function stickOut(r, live) {
+  const dz = val('stick_deadzone', live) / 100, outer = val('stick_outer', live) / 100, anti = val('stick_anti_deadzone', live) / 100;
+  const pow = [1, 1.5, 2, 3][val('stick_curve', live)] || 1;
+  if (r <= dz) return 0;
+  const t = Math.min(1, (r - dz) / Math.max(0.01, 1 - outer - dz));
+  return anti + (1 - anti) * Math.pow(t, pow);
+}
+function triggerOut(v, live) {
+  const dz = val('trigger_deadzone', live) / 100, outer = val('trigger_outer', live) / 100;
+  if (v <= dz) return 0;
+  if (val('hair_trigger', live)) return 1;
+  return Math.min(1, (v - dz) / Math.max(0.01, 1 - outer - dz));
+}
+function plot(canvas, f) {
+  const c = canvas.getContext('2d'), W = canvas.width, P = 30, S = W - 2 * P;
+  const css = getComputedStyle(document.documentElement);
+  c.clearRect(0, 0, W, W);
+  c.strokeStyle = css.getPropertyValue('--line'); c.lineWidth = 3; c.setLineDash([8, 8]);
+  c.beginPath(); c.moveTo(P, W - P); c.lineTo(W - P, P); c.stroke(); c.setLineDash([]);
+  c.strokeStyle = css.getPropertyValue('--red'); c.lineWidth = 8; c.lineCap = 'round'; c.lineJoin = 'round';
+  c.beginPath();
+  for (let i = 0; i <= 200; i++) { const x = i / 200, y = f(x); const px = P + x * S, py = W - P - y * S; i ? c.lineTo(px, py) : c.moveTo(px, py); }
+  c.stroke();
+}
+function drawCurves(live) {
+  if (byName.stick_deadzone) plot($('stick-curve'), x => stickOut(x, typeof live === 'object' ? live : null));
+  if (byName.trigger_deadzone) plot($('trigger-curve'), x => triggerOut(x, typeof live === 'object' ? live : null));
+}
+
+/* ---- Test page: a live virtual controller ------------------------------
+   Live data comes from the pad's SInput input report (report 0x01) while Pad Pal is
+   connected. Byte map (as SDL counts it, report ID = byte 0): 1 plug, 2 battery,
+   3-6 button bits, 7.. int16 LE LX LY RX RY LT RT, 19 IMU time, 23 accel xyz, 29 gyro xyz.
+   If the pad isn't connected that way, the browser's Gamepad API is used instead. */
+const live = { src: null, lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, on: new Set(), acc: null, gyro: null, at: 0, raw: null };
+/* [byte, bit, slot] using Pad Pal's slot names; labels come from BUTTON_LABEL (the pad's printing). */
+const SI_BITS = [[3, 0x01, 'b'], [3, 0x02, 'a'], [3, 0x04, 'y'], [3, 0x08, 'x'],
+  [3, 0x10, 'up'], [3, 0x20, 'down'], [3, 0x40, 'left'], [3, 0x80, 'right'],
+  [4, 0x01, 'l3'], [4, 0x02, 'r3'], [4, 0x04, 'lb'], [4, 0x08, 'rb'], [4, 0x10, 'ltd'], [4, 0x20, 'rtd'], [4, 0x40, 'paddle_l'], [4, 0x80, 'paddle_r'],
+  [5, 0x01, 'start'], [5, 0x02, 'back'], [5, 0x04, 'guide'], [5, 0x08, 'capture']];
+function parseSInput(d) {
+  /* WebHID drops the report ID. A 63-byte report is the SDL layout shifted by one; if the
+     firmware sends 64 bytes, the extra byte sits in front. */
+  const o = d.length >= 64 ? 0 : -1, at = i => d[i + o], s16 = i => { const v = at(i) | at(i + 1) << 8; return v > 32767 ? v - 65536 : v; };
+  if (d.length < 34 + o) return;
+  live.src = 'pad'; live.at = performance.now();
+  live.on = new Set(SI_BITS.filter(([b, m]) => at(b) & m).map(x => x[2]));
+  live.lx = s16(7) / 32767; live.ly = -s16(9) / 32767; live.rx = s16(11) / 32767; live.ry = -s16(13) / 32767; /* SInput: up is positive */
+  live.lt = (s16(15) + 32768) / 65535; live.rt = (s16(17) + 32768) / 65535;
+  live.acc = [s16(23), s16(25), s16(27)]; live.gyro = [s16(29), s16(31), s16(33)];
+  live.raw = d;
+}
+/* Gamepad API fallback: standard mapping. */
+const GP_SLOT = { 0: 'a', 1: 'b', 2: 'x', 3: 'y', 4: 'lb', 5: 'rb', 8: 'back', 9: 'start', 10: 'l3', 11: 'r3', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 16: 'guide', 17: 'capture' };
+function pollGamepad() {
+  if (live.src === 'pad' && performance.now() - live.at < 500) return true;
+  const gp = [...(navigator.getGamepads?.() || [])].find(g => g && g.connected);
+  if (!gp) { live.src = null; return false; }
+  live.src = 'gamepad'; live.gpName = gp.id;
+  const ax = i => gp.axes[i] || 0;
+  live.lx = ax(0); live.ly = ax(1); live.rx = ax(2); live.ry = ax(3);
+  live.lt = gp.buttons[6]?.value || 0; live.rt = gp.buttons[7]?.value || 0;
+  live.on = new Set(Object.entries(GP_SLOT).filter(([i]) => gp.buttons[i]?.pressed).map(([, s]) => s));
+  live.acc = live.gyro = null; live.raw = null;
+  return true;
+}
+
+const SVGNS = 'http://www.w3.org/2000/svg';
+const sv = (tag, attrs = {}, parent) => { const n = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); parent?.append(n); return n; };
+const padParts = {};
+function buildPad() {
+  const f = $('pad-front'); f.replaceChildren(); const P = padParts;
+  sv('path', { class: 'pad-body', d: 'M150,60 h300 c60,0 95,30 110,80 l30,120 c12,50 -20,95 -60,95 c-30,0 -50,-20 -70,-55 l-20,-30 h-280 l-20,30 c-20,35 -40,55 -70,55 c-40,0 -72,-45 -60,-95 l30,-120 c15,-50 50,-80 110,-80 z' }, f);
+  const btn = (slot, shape, label, cls = '') => {
+    const g = sv('g', {}, f); const n = sv(shape.tag, { ...shape.a, class: `pad-btn ${cls}` }, g);
+    if (label) { const t = sv('text', { class: 'pad-lbl', x: shape.cx, y: shape.cy }, g); t.textContent = label; }
+    P[slot] = n; return g;
+  };
+  const circ = (cx, cy, r) => ({ tag: 'circle', a: { cx, cy, r }, cx, cy });
+  const rect = (cx, cy, w, h, rx = 10) => ({ tag: 'rect', a: { x: cx - w / 2, y: cy - h / 2, width: w, height: h, rx }, cx, cy });
+  /* Sticks: well, light ring, moving cap */
+  for (const [k, cx, cy, r] of [['l', 150, 150, 46], ['r', 375, 240, 42]]) {
+    sv('circle', { class: 'stick-well', cx, cy, r: r + 8 }, f);
+    P[`${k}ring`] = sv('circle', { class: 'stick-ring', cx, cy, r: r + 6 }, f);
+    P[`${k}cap`] = sv('circle', { class: 'stick-cap', cx, cy, r: r * .62 }, f);
+    P[`${k}c`] = [cx, cy, r * .55];
+  }
+  /* D-pad */
+  const dx = 228, dy = 240;
+  sv('rect', { x: dx - 17, y: dy - 52, width: 34, height: 104, rx: 7, fill: '#1b1b22' }, f);
+  sv('rect', { x: dx - 52, y: dy - 17, width: 104, height: 34, rx: 7, fill: '#1b1b22' }, f);
+  btn('up', rect(dx, dy - 34, 32, 34, 6)); btn('down', rect(dx, dy + 34, 32, 34, 6));
+  btn('left', rect(dx - 34, dy, 34, 32, 6)); btn('right', rect(dx + 34, dy, 34, 32, 6));
+  /* Face buttons, as printed: X top, Y left, A right, B bottom */
+  const fx = 452, fy = 150, fd = 38;
+  btn('y', circ(fx, fy - fd, 21), BUTTON_LABEL.y, 'face'); btn('x', circ(fx - fd, fy, 21), BUTTON_LABEL.x, 'face');
+  btn('b', circ(fx + fd, fy, 21), BUTTON_LABEL.b, 'face'); btn('a', circ(fx, fy + fd, 21), BUTTON_LABEL.a, 'face');
+  /* Middle row */
+  btn('back', circ(255, 118, 15), '−'); btn('start', circ(345, 118, 15), '+');
+  btn('guide', circ(300, 160, 19), 'G');
+  btn('paddle_l', rect(262, 300, 40, 22, 11), '○'); btn('capture', rect(338, 300, 40, 22, 11), '◉');
+  f.querySelectorAll('.pad-lbl').forEach(t => { if (t.textContent.length === 1 && !/[A-Z]/.test(t.textContent)) t.style.fontSize = '18px'; });
+
+  const t = $('pad-top'); t.replaceChildren();
+  sv('path', { class: 'pad-body', d: 'M60,150 C60,110 90,95 150,92 h300 c60,3 90,18 90,58 z' }, t);
+  for (const [k, cx] of [['l', 150], ['r', 450]]) {
+    const tw = 130, th = 52, tx = cx - tw / 2, ty = 10;
+    sv('rect', { x: tx, y: ty, width: tw, height: th, rx: 14, fill: '#1b1b22', stroke: '#474a5e', 'stroke-width': 2 }, t);
+    P[`${k}tfill`] = sv('rect', { class: 'trig-fill', x: tx + 4, y: ty + th - 4, width: tw - 8, height: 0, rx: 10 }, t);
+    P[`${k}tbox`] = [ty + 4, th - 8];
+    const tl = sv('text', { class: 'pad-lbl', x: cx, y: ty + th / 2 }, t); tl.textContent = k === 'l' ? 'LT' : 'RT';
+    const g = sv('g', {}, t);
+    P[`${k}b`] = sv('rect', { class: 'pad-btn', x: cx - 70, y: 70, width: 140, height: 30, rx: 12 }, g);
+    const bl = sv('text', { class: 'pad-lbl', x: cx, y: 85 }, g); bl.textContent = k === 'l' ? 'LB' : 'RB';
+  }
+}
+
+let liveRaf = 0, demoT = 0;
+function liveLoop() {
+  liveRaf = 0;
+  if ($('app').classList.contains('hidden') || document.querySelector('[data-panel="test"]').classList.contains('hidden')) return;
+  const P = padParts;
+  let have = pollGamepad();
+  if (!have && demo) { /* demo: gentle pretend movement */
+    demoT += 1 / 60; const t = demoT;
+    Object.assign(live, { src: 'demo', lx: Math.cos(t) * .8, ly: Math.sin(t) * .8, rx: Math.sin(t * 1.3) * .6, ry: Math.cos(t * .7) * .6,
+      lt: (Math.sin(t * 1.7) + 1) / 2, rt: (Math.cos(t * 1.1) + 1) / 2, acc: [Math.sin(t * .5) * 3000, Math.cos(t * .4) * 3000, 8192], gyro: [0, 0, 0] });
+    const order = ['a', 'b', 'x', 'y', 'up', 'right', 'down', 'left', 'lb', 'rb', 'back', 'start', 'guide'];
+    live.on = new Set([order[Math.floor(t * 2) % order.length]]);
+    have = true;
+  }
+  /* Sticks */
+  for (const k of ['l', 'r']) {
+    const [cx, cy, R] = P[`${k}c`]; const x = live[`${k}x`] || 0, y = live[`${k}y`] || 0;
+    P[`${k}cap`].setAttribute('cx', cx + x * R); P[`${k}cap`].setAttribute('cy', cy + y * R);
+    P[`${k}cap`].classList.toggle('on', live.on.has(`${k}3`));
+    P[`${k}ring`].style.stroke = light.effect === 3 ? '#2b2d42' : light.color; P[`${k}ring`].style.setProperty('--glow', light.color);
+    const [ty, th] = P[`${k}tbox`], v = Math.max(0, Math.min(1, live[`${k}t`] || 0));
+    P[`${k}tfill`].setAttribute('y', ty + th * (1 - v)); P[`${k}tfill`].setAttribute('height', th * v);
+  }
+  P.lb.classList.toggle('on', live.on.has('lb')); P.rb.classList.toggle('on', live.on.has('rb'));
+  for (const s of ['a', 'b', 'x', 'y', 'up', 'down', 'left', 'right', 'back', 'start', 'guide', 'paddle_l', 'capture']) P[s]?.classList.toggle('on', live.on.has(s));
+  /* Tilt from the accelerometer (gravity direction, so no scale needed) */
+  let tilt = '';
+  if (live.acc) {
+    const [ax, ay, az] = live.acc, clamp = v => Math.max(-35, Math.min(35, v));
+    const roll = clamp(Math.atan2(ax, Math.hypot(ay, az)) * 180 / Math.PI), pitch = clamp(Math.atan2(ay, Math.hypot(ax, az)) * 180 / Math.PI);
+    tilt = `rotateX(${pitch.toFixed(1)}deg) rotateY(${(-roll).toFixed(1)}deg)`;
+  }
+  $('tilt').style.transform = tilt;
+  /* Readout */
+  $('live-src').textContent = !have ? 'Waiting for the pad… press a button. If nothing happens, press Disconnect and Connect again.'
+    : live.src === 'pad' ? 'Live from the pad' : live.src === 'demo' ? 'Demo: pretend movement' : `From Windows: ${live.gpName}`;
+  const pct = v => `${Math.round(v * 100)}%`;
+  const rows = [
+    ['Left stick', live.lx, live.ly], ['Right stick', live.rx, live.ry]].map(([n, x, y]) =>
+      `<div class="row"><b>${n}</b><span>${(x || 0).toFixed(2)}, ${(y || 0).toFixed(2)}</span></div>`);
+  rows.push(...[['LT', live.lt], ['RT', live.rt]].map(([n, v]) => `<div class="row"><b>${n}</b><div class="bar"><i style="left:0;width:${pct(v || 0)}"></i></div></div>`));
+  if (live.gyro) rows.push(...['X', 'Y', 'Z'].map((a, i) => { const v = Math.max(-1, Math.min(1, live.gyro[i] / 32768 * 4));
+    return `<div class="row"><b>Turn ${a}</b><div class="bar mid"><i style="left:${v < 0 ? 50 + v * 50 : 50}%;width:${Math.abs(v) * 50}%"></i></div></div>`; }));
+  const held = [...live.on].map(s => BUTTON_LABEL[s] || s.toUpperCase()).join(', ');
+  rows.push(`<div class="row"><b>Pressed</b><span>${held || '—'}</span></div>`);
+  $('live-rows').innerHTML = rows.join('');
+  $('live-raw').textContent = live.raw ? 'Raw: ' + [...live.raw.slice(0, 36)].map(b => b.toString(16).padStart(2, '0')).join(' ') : '';
+  liveRaf = requestAnimationFrame(liveLoop);
+}
+function startLive() { if (!padParts.lcap) buildPad(); if (!liveRaf) liveRaf = requestAnimationFrame(liveLoop); }
+$('live-rumble').addEventListener('click', e => testRumble(e.currentTarget));
+
+/* ---- Wiring ----------------------------------------------------------- */
+document.querySelectorAll('.tabs button').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b === t)));
+  document.querySelectorAll('[data-panel]').forEach(p => p.classList.toggle('hidden', p.dataset.panel !== t.dataset.tab));
+  if (t.dataset.tab === 'sticks' || t.dataset.tab === 'triggers') drawCurves();
+  if (t.dataset.tab === 'test') startLive();
+}));
+$('btn-connect').addEventListener('click', connect);
+$('btn-demo').addEventListener('click', startDemo);
+$('btn-disconnect').addEventListener('click', async () => { await pad?.link.close(); reset(); });
+$('btn-defaults').addEventListener('click', async () => {
+  if (!confirm('Put every setting back to how it came?')) return;
+  if (demo) { settings.forEach(s => s.value = s.def); renderAll(); return; }
+  try { await pad.request(OP.DEFAULTS); toast('Back to defaults. Reconnect to see them.'); } catch (e) { toast(e.message); }
+});
+if (!('hid' in navigator)) $('no-hid').hidden = false;
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

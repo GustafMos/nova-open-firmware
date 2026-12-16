@@ -7,6 +7,8 @@ u8 gp_led_rgb[GP_LEDS_MAX][3];
 
 static u8 gp_player;                    /* 0 = unassigned, 1..4 */
 static u8 gp_host_rgb[3] = {16, 16, 16};
+static u8 gp_host_set;                  /* the host sent a colour (SInput 0x04): it wins until the owner changes theirs */
+static u8 gp_owner_rgb[3];              /* the owner's light now (gp_leds_animate) */
 static u8 gp_per_led[GP_LEDS_MAX][3];
 enum { PER_LED_OFF, PER_LED_BUT_PLAYERS, PER_LED_ALL };   /* the host's per-LED colours cover ... */
 static u8 gp_per_led_on;
@@ -75,7 +77,7 @@ void gp_leds_update(void)
     u8 player = gp_player ? gp_player : 1;
     for (int i = 0; i < gp_board_info.leds.count; i++) {
         int k = player_index(i);
-        const u8 *c = gp_host_rgb;
+        const u8 *c = gp_host_set ? gp_host_rgb : gp_owner_rgb;
         if (k >= 0) {
             c = (k < player) ? gp_link_rgb : off;
         }
@@ -162,6 +164,7 @@ void gp_leds_set_player(u8 player)
 void gp_leds_set_host_rgb(const u8 *rgb)
 {
     memcpy(gp_host_rgb, rgb, 3);
+    gp_host_set = 1;
     gp_per_led_on = PER_LED_OFF;
     gp_leds_update();
 }
@@ -171,6 +174,73 @@ void gp_leds_set_per_led(const u8 *rgb8, u8 incl_players)
     memcpy(gp_per_led, rgb8, sizeof(gp_per_led));
     gp_per_led_on = incl_players ? PER_LED_ALL : PER_LED_BUT_PLAYERS;
     gp_leds_update();
+}
+
+/* The owner's light (settings led_*): Home and the other non-player LEDs,
+ * steady, breathing or cycling through the rainbow, at led_brightness. A
+ * change of any of them takes over from the host's colour and per-LED
+ * commands again. Sent at most every ANIM_MS, and only when the colour moved. */
+#define ANIM_MS             30
+#define OWNER_BREATH_MS     4000
+#define RAINBOW_MS          6000
+
+static void hue_rgb(u32 h, u8 *out)                      /* h 0..1535: six 256-step ramps */
+{
+    u32 s = h >> 8, f = h & 255;
+    u8 up = f, dn = 255 - f;
+    const u8 tab[6][3] = { {255, up, 0}, {dn, 255, 0}, {0, 255, up}, {0, dn, 255}, {up, 0, 255}, {255, 0, dn} };
+    memcpy(out, tab[s % 6], 3);
+}
+
+void gp_leds_animate(void)
+{
+    static u8 last[5];
+    static u32 t_last;
+    u8 cur[5] = { gp_settings.led_r, gp_settings.led_g, gp_settings.led_b,
+                  gp_settings.led_brightness, gp_settings.led_effect };
+    if (memcmp(cur, last, sizeof(cur))) {
+        if (last[3] || last[4] || last[0] || last[1] || last[2]) {
+            gp_host_set = 0;                             /* the owner changed it (not the first call): theirs again */
+            gp_per_led_on = PER_LED_OFF;
+        }
+        memcpy(last, cur, sizeof(cur));
+        t_last = gp_ms() - ANIM_MS;                      /* now */
+    } else if (gp_settings.led_effect == GP_LED_STEADY || gp_settings.led_effect == GP_LED_OFF) {
+        return;                                          /* nothing moves */
+    }
+    u32 now = gp_ms();
+    if (now - t_last < ANIM_MS) {
+        return;
+    }
+    t_last = now;
+    u8 rgb[3] = { gp_settings.led_r, gp_settings.led_g, gp_settings.led_b };
+    u32 level = gp_settings.led_brightness * 256 / 100;  /* 0..256 */
+    switch (gp_settings.led_effect) {
+    case GP_LED_BREATHING: {
+        u32 t = now % OWNER_BREATH_MS, half = OWNER_BREATH_MS / 2;
+        u32 x = t < half ? t : OWNER_BREATH_MS - t;      /* 0 .. half */
+        level = level * (16 + 240 * x / half * x / half) / 256;   /* squared, never quite dark */
+        break;
+    }
+    case GP_LED_RAINBOW:
+        hue_rgb((now % RAINBOW_MS) * 1536 / RAINBOW_MS, rgb);
+        break;
+    case GP_LED_OFF:
+        level = 0;
+        break;
+    default:
+        break;
+    }
+    u8 out[3];
+    for (int k = 0; k < 3; k++) {
+        out[k] = rgb[k] * level / 256;
+    }
+    if (memcmp(out, gp_owner_rgb, 3)) {
+        memcpy(gp_owner_rgb, out, 3);
+        if (!gp_host_set) {
+            gp_leds_update();
+        }
+    }
 }
 
 /* Home LED while no host is connected, as stock: it breathes slowly while

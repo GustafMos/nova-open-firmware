@@ -132,7 +132,7 @@ patch('cpu/br23/setup.c',
 #     calls into the ROM landed 0x60 low; docs/dongle.md.) ----------------
 patch('cpu/br23/sdk_ld.c',
       '\tcode0(rx)    \t  : ORIGIN =  0x1E00120,    LENGTH = CONFIG_FLASH_SIZE\n',
-      '#ifdef CONFIG_DONGLE_FW   /* receiver: app.bin at app area + 0xC0 (firmware/sdk/patch_sdk.py) */\n'
+      '#if defined(CONFIG_DONGLE_FW) || defined(CONFIG_APP_AT_C0)   /* receiver, Nova: app.bin at app area + 0xC0, as their stock loaders (firmware/sdk/patch_sdk.py) */\n'
       '\tcode0(rx)    \t  : ORIGIN =  0x1E000C0,    LENGTH = CONFIG_FLASH_SIZE\n'
       '#else\n'
       '\tcode0(rx)    \t  : ORIGIN =  0x1E00120,    LENGTH = CONFIG_FLASH_SIZE\n'

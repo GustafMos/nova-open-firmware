@@ -35,6 +35,7 @@ struct gp_profile {
     u8 turbo[GP_MAP_N];                 /* per physical button: 1 = turbo */
 };
 
+#define GP_BT_NAME_MAX      20          /* bytes, with the NUL */
 struct gp_settings {
     u8 rumble_level;                    /* 0 (off) .. 4 */
     u8 mode;                            /* enum gp_mode: Steam (SInput), Xbox, DS4 or Switch */
@@ -42,7 +43,13 @@ struct gp_settings {
     u8 profile;                         /* the active profile, 0 .. GP_PROFILES - 1 */
     struct gp_profile prof[GP_PROFILES];
     u8 link;                            /* enum gp_link (appended: older saves load it as the default) */
+    char bt_name[GP_BT_NAME_MAX];       /* the owner's Bluetooth name in Steam mode, "" = the board's
+                                         * (appended, as link: older saves load it empty) */
+    u8 led_r, led_g, led_b;             /* the owner's light colour (Home and the other non-player LEDs) */
+    u8 led_brightness;                  /* 0..100 % */
+    u8 led_effect;                      /* enum gp_led_effect (all five appended: older saves load the defaults) */
 };
+enum gp_led_effect { GP_LED_STEADY, GP_LED_BREATHING, GP_LED_RAINBOW, GP_LED_OFF, GP_LED_LAST = GP_LED_OFF };
 extern struct gp_settings gp_settings;
 #define GP_ACTIVE_PROFILE   (gp_settings.prof[gp_settings.profile])
 

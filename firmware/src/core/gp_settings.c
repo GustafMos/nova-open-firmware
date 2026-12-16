@@ -15,6 +15,7 @@
  * 0x60 + i: turbo of button i. */
 enum {
     K_RUMBLE_LEVEL = 1, K_MODE = 2, K_IDLE_OFF_MIN = 3, K_PROFILE = 4, K_LINK = 5,
+    K_LED_R = 0x20, K_LED_G, K_LED_B, K_LED_BRIGHTNESS, K_LED_EFFECT,   /* the lights (Pad Pal finds them by name) */
     K_STICK_DZ = 0x10, K_STICK_OUTER, K_STICK_ANTI, K_STICK_CURVE,
     K_TRIG_DZ, K_TRIG_OUTER, K_HAIR, K_TURBO_RATE,
     K_MAP = 0x40, K_TURBO = 0x60,
@@ -46,6 +47,11 @@ static const struct fixed fixed[] = {
     { K_IDLE_OFF_MIN, 0, 0, GP_IDLE_OFF_MAX, 10, G(idle_off_min), "idle_off_min" },
     { K_PROFILE, 0, 0, GP_PROFILES - 1, 0, G(profile), "profile" },
     { K_LINK, GP_SET_F_RESTART, 0, GP_LINK_RECEIVER, GP_LINK_BT, G(link), "link" },
+    { K_LED_R, 0, 0, 255, 255, G(led_r), "led_r" },
+    { K_LED_G, 0, 0, 255, 120, G(led_g), "led_g" },
+    { K_LED_B, 0, 0, 255, 0, G(led_b), "led_b" },
+    { K_LED_BRIGHTNESS, 0, 0, 100, 30, G(led_brightness), "led_brightness" },
+    { K_LED_EFFECT, 0, 0, GP_LED_LAST, GP_LED_STEADY, G(led_effect), "led_effect" },
     { K_STICK_DZ, GP_SET_F_PROFILE, 0, 50, 4, P(stick_deadzone), "stick_deadzone" },
     { K_STICK_OUTER, GP_SET_F_PROFILE, 0, 30, 0, P(stick_outer), "stick_outer" },
     { K_STICK_ANTI, GP_SET_F_PROFILE, 0, 50, 0, P(stick_anti_deadzone), "stick_anti_deadzone" },

@@ -31,3 +31,15 @@ Apache-2.0 (`LICENSE`), the same as the SDK it builds on: everything in this
 repository. The pad's board file started from the SDK's example
 (`firmware/boards/c2/board_c2.c`) and stays under the SDK's Apache-2.0. Released images carry this file and
 `LICENSES/Apache-2.0.txt`, as Apache-2.0 section 4 asks.
+
+## The Nova port
+
+The Nova additions (`firmware/boards/nova/`, `tools/nova/`, `padpal/`,
+`docs/nova/`) are Apache-2.0 like the rest (`NOTICE`). Pad Pal uses
+Kenney's UI Pack and Input Prompts, CC0 (`padpal/assets/kenney/*/License.txt`).
+
+No GameSir code or data is in this repository. A Nova image is built from
+this source and the SDK, then combined on your own machine with the boot
+area (header, uboot.boot, isd_config) and chip key of your own pad's
+backup (`tools/nova/build.sh`); neither the backup nor anything taken from
+it is distributed here.

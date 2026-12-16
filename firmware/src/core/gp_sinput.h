@@ -15,7 +15,7 @@
 #define SINPUT_ID_COMMAND   0x03
 #define SINPUT_ID_BATTERY   0x04        /* ours, for Linux: battery % + charging, sent on a change (63 B) */
 
-#define SINPUT_REPORT_DESC_LEN  158
+#define SINPUT_REPORT_DESC_LEN  170
 extern const u8 sinput_report_desc[SINPUT_REPORT_DESC_LEN];
 
 void sinput_encode_state(u8 *rep, const struct gp_state *s, const struct gp_battery *b, u32 ts_us);

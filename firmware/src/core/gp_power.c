@@ -149,14 +149,22 @@ void gp_power_poll(u8 connected, u8 wired)
         was_connected = connected;
         gp_idle_restart = 0;
     }
-    if (buttons || gp_active || wired) {
+    /* On USB power (charging) the pad stays on: no "idle" or "no host"
+     * power-off with 5 V present (2026-12-16, the Nova: it went off under
+     * Pad Pal after 10 minutes without a press, and while being paired on
+     * the cable after 3). */
+    int usb_power = gp_board_usb_power();
+    if (buttons || gp_active || wired || usb_power) {
         gp_active = 0;
-        if (connected) {
-            idle_t0 = now;                               /* only a connected pad stays on for input */
+        if (connected || usb_power) {
+            idle_t0 = now;                               /* only a connected pad stays on for input (or a plugged one:
+                                                          * its count starts when the cable goes) */
         }
     }
     u32 idle_ms = now - idle_t0;
-    if (connected && gp_settings.idle_off_min && idle_ms >= gp_settings.idle_off_min * 60000u) {
+    if (usb_power && !pairing) {
+        /* nothing: plugged in */
+    } else if (connected && gp_settings.idle_off_min && idle_ms >= gp_settings.idle_off_min * 60000u) {
         gp_power_off("idle");
     } else if (!connected && pairing && idle_ms >= GP_PAIR_OFF_S * 1000u) {
         gp_power_off("pairing timed out");

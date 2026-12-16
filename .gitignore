@@ -33,3 +33,8 @@ fw-re/app_v356.bin
 
 # Decky plugin zip (tools/decky-c2-battery/build.sh)
 tools/decky-c2-battery/out/
+
+# Nova: your own pad's full-flash backup and anything built from it
+# (device-specific, pairing data; never commit or share)
+nova_backup*.bin
+*_backup*.bin

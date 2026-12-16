@@ -39,6 +39,10 @@ enum {
     GP_CFG_OP_CAL_CANCEL = 0x13,
     GP_CFG_OP_CAL_CLEAR = 0x14,         /* mask -> stored mask: those parts learn at runtime again */
     GP_CFG_OP_CAL_GET = 0x15,           /* -> the stored calibration */
+    /* The Bluetooth name (Steam mode) */
+    GP_CFG_OP_NAME_GET = 0x20,          /* -> the name in use (NUL-padded, 20 B), [20] 1 if the owner set it */
+    GP_CFG_OP_NAME_SET = 0x21,          /* name (1..19 B, printable, NUL-ended or not; empty = the board's)
+                                         * -> the name as saved; the pad restarts to use it */
 };
 
 /* Reply status */

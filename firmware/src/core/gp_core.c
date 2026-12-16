@@ -789,6 +789,9 @@ static void gp_poll(void *priv)
     gp_profile_combo();
     gp_home_capture();
     gp_leds_poll();
+    if (connected && !gp_power_home_held() && !gp_power_off_pending()) {
+        gp_leds_animate();                               /* the owner's colour / effect (Pad Pal: Lights) */
+    }
     gp_power_poll(connected, wired);
     gp_config_poll();
     gp_settings_poll();

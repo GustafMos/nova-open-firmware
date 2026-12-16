@@ -39,7 +39,8 @@ int hall_trigger_read(struct hall_trigger *t, int endstop)
      * run free as a u8 and stand in for "history full": it wrapped every
      * 256 reads, ~1 s, and both triggers read released for the next 8
      * reports, seen at 250 reports/s through the receiver, 2026-11-13.) */
-    t->hist[t->idx] = adc_get_value(t->adc_ch);
+    u16 adc = adc_get_value(t->adc_ch);
+    t->hist[t->idx] = t->rising ? 1023 - adc : adc;          /* rising: the value goes up as pressed (T4n?) */
     t->idx = (t->idx + 1) % HALL_TRIGGER_AVG;
     if (t->filled < HALL_TRIGGER_AVG) {
         t->filled++;

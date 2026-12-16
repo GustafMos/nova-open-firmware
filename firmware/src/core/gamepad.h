@@ -164,9 +164,11 @@ void gp_board_led_power(int on);                /* the LED chain's supply */
 void gp_board_led_send(const u8 (*rgb)[3], int n);   /* one frame on the LED chain */
 void gp_board_power_down(void);                 /* before off: peripherals' power off */
 int  gp_board_woken_by_usb_only(void);          /* this boot: woken from off by 5 V alone */
+int  gp_board_spurious_wake(void);              /* this boot: no Home press, no 5 V (weak default: 0) */
 void gp_board_poll(void);                       /* poll context housekeeping */
 int  gp_board_status(char *buf, int len);       /* debug log status line, the board's part */
 void gp_board_enter_bootloader(void);           /* the chip's USB bootloader; doesn't return */
+void gp_board_charge_event(int event);          /* boards on the chip's own charger (TCFG_CHARGE_ENABLE): CHARGE_EVENT_* */
 
 /* ---- Core services ------------------------------------------------------- */
 extern volatile u8 gp_keep_awake;               /* 1: the SDK must not enter low-power sleep */

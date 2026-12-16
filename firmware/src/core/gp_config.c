@@ -9,6 +9,7 @@
 #include "gp_cal.h"
 #include "gp_log.h"
 #include "gp_leds.h"
+#include "gp_power.h"
 #if __has_include("gp_version.h")
 #include "gp_version.h"                 /* written by firmware/build.sh */
 #endif
@@ -63,6 +64,7 @@ static void cfg_take(const u8 *c, int size, u8 serial)
 
 void gp_config_request(const u8 *c, int size)
 {
+    gp_power_activity();                                 /* Pad Pal at work: not idle */
     cfg_take(c, size, 0);
 }
 
@@ -216,6 +218,35 @@ static u8 cfg_answer(const u8 *q, int len, u8 *out)
         }
         cfg_after = CFG_AFTER_BOOTLOADER;
         return GP_CFG_OK;
+    case GP_CFG_OP_NAME_GET:
+        put_str(out, gp_settings.bt_name[0] ? gp_settings.bt_name : gp_board_info.name, GP_BT_NAME_MAX);
+        out[GP_BT_NAME_MAX] = gp_settings.bt_name[0] ? 1 : 0;
+        return GP_CFG_OK;
+    case GP_CFG_OP_NAME_SET: {
+        char n[GP_BT_NAME_MAX];
+        int k = 0;
+        memset(n, 0, sizeof(n));
+        for (; k < alen && k < GP_BT_NAME_MAX && a[k]; k++) {
+            if (a[k] < 0x20 || a[k] == 0x7F) {
+                return GP_CFG_ERR_VALUE;                 /* printable only (UTF-8 bytes pass) */
+            }
+            n[k] = a[k];
+        }
+        if (k >= GP_BT_NAME_MAX) {
+            return GP_CFG_ERR_VALUE;                     /* 19 bytes at most */
+        }
+        while (k > 0 && n[k - 1] == ' ') {
+            n[--k] = 0;                                  /* no trailing spaces */
+        }
+        if (strcmp(n, gp_settings.bt_name)) {
+            memcpy(gp_settings.bt_name, n, sizeof(n));
+            gp_settings_changed();                       /* saved before the restart (gp_config_poll) */
+            cfg_after = CFG_AFTER_RESTART;
+            gp_log("config: Bluetooth name \"%s\" after a restart", n[0] ? n : gp_board_info.name);
+        }
+        put_str(out, n[0] ? n : gp_board_info.name, GP_BT_NAME_MAX);
+        return GP_CFG_OK;
+    }
     case GP_CFG_OP_CAL_START ... GP_CFG_OP_CAL_GET:
         return gp_cal_op(q[2], a, alen, out);
     default:

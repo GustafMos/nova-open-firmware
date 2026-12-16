@@ -5,10 +5,20 @@
  * on the C2 (2026-11-12): with stock's patterns the first LED shows every
  * frame one frame late; with the SDK's all of them are right. */
 #include "system/includes.h"
+#include "app_config.h"
 #include "gp_log.h"
 #include "ws2812_spi.h"
 
 #define WS2812_STOCK_TIMING 0
+
+#ifndef WS2812_BAUD
+#define WS2812_BAUD         8000000     /* the SDK's; the Nova's stock sends the same patterns at 6 MHz */
+#endif
+u32 ws2812_baud = WS2812_BAUD;          /* debug: a board command may change it */
+
+#ifndef WS2812_SPI
+#define WS2812_SPI          JL_SPI1     /* the C2; the Nova sets JL_SPI2 (board_nova_cfg.h) */
+#endif
 
 static u8 ws_buf[WS2812_MAX * 24];
 static volatile u8 ws_busy;
@@ -16,7 +26,7 @@ static volatile u8 ws_busy;
 static void ws_spi_wait(void)
 {
     for (u32 n = 0; n < 200000; n++) {
-        if (JL_SPI1->CON & BIT(15)) {
+        if (WS2812_SPI->CON & BIT(15)) {
             return;
         }
     }
@@ -29,23 +39,27 @@ static void ws_send_frame(const u8 (*rgb)[3], int n)
     u32 lsb = clk_get("lsb");
     u8 one = WS2812_STOCK_TIMING ? 0xFC : 0x7C, nil = WS2812_STOCK_TIMING ? 0xC0 : 0x60;
     for (int i = 0; i < n; i++) {
+#ifdef WS2812_ORDER_RGB
+        u32 dat = (rgb[i][0] << 16) | (rgb[i][1] << 8) | rgb[i][2];   /* R G B (the Nova's LEDs) */
+#else
         u32 dat = (rgb[i][1] << 16) | (rgb[i][0] << 8) | rgb[i][2];   /* G R B */
+#endif
         for (int k = 0; k < 24; k++) {
             ws_buf[i * 24 + k] = (dat & BIT(23 - k)) ? one : nil;
         }
     }
-    JL_SPI1->BAUD = lsb / 1000000 - 1;          /* reset: 16 zero bytes at 1 MHz, as led_spi_rest() */
-    JL_SPI1->CON |= BIT(14);
-    JL_SPI1->ADR = (u32)zero;
-    JL_SPI1->CNT = sizeof(zero);
+    WS2812_SPI->BAUD = lsb / 1000000 - 1;          /* reset: 16 zero bytes at 1 MHz, as led_spi_rest() */
+    WS2812_SPI->CON |= BIT(14);
+    WS2812_SPI->ADR = (u32)zero;
+    WS2812_SPI->CNT = sizeof(zero);
     ws_spi_wait();
-    JL_SPI1->CON |= BIT(14);
-    JL_SPI1->BAUD = lsb / (WS2812_STOCK_TIMING ? 6700000 : 8000000) - 1;
-    JL_SPI1->CON |= BIT(14);
-    JL_SPI1->ADR = (u32)ws_buf;
-    JL_SPI1->CNT = n * 24;
+    WS2812_SPI->CON |= BIT(14);
+    WS2812_SPI->BAUD = lsb / (WS2812_STOCK_TIMING ? 6700000 : ws2812_baud) - 1;
+    WS2812_SPI->CON |= BIT(14);
+    WS2812_SPI->ADR = (u32)ws_buf;
+    WS2812_SPI->CNT = n * 24;
     ws_spi_wait();
-    JL_SPI1->CON |= BIT(14);
+    WS2812_SPI->CON |= BIT(14);
 }
 
 void ws2812_spi_send(const u8 (*rgb)[3], int n)

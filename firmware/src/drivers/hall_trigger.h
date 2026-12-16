@@ -19,6 +19,7 @@ struct hall_trigger {
     const char *name;
     u32 adc_ch;                         /* AD_CH_* */
     u16 span_min;                       /* initial full scale, ADC counts */
+    u8  rising;                         /* 1: the value rises as pressed (flipped to falling) */
     /* state */
     u16 hist[HALL_TRIGGER_AVG];
     u8  idx;                            /* next slot in hist, 0..HALL_TRIGGER_AVG-1 */

@@ -136,6 +136,7 @@ static edr_init_cfg_t gp_edr_config = {
 static volatile u8 gp_acl_up;           /* ACL link up (HCI events) */
 static u8 gp_pairing_on;
 static u8 gp_suspended;                /* wired: Bluetooth stays out of the way */
+static volatile u32 gp_page_retry;      /* Steam / Xbox / DS4 / Switch: a failed (re)connection at jiffies_msec() | 1: page again */
 static u8 gp_recover_reconnect;         /* we dropped the link to recover: reconnect */
 static volatile u32 gp_rx_page_since;   /* receiver link: jiffies_msec of our page out | 1, 0: none */
 u32 gp_bt_sent;
@@ -254,7 +255,10 @@ void gp_bt_init(void)
         gp_edr_config.report_map = sw_bt_report_desc;
         gp_edr_config.report_map_size = sw_bt_report_desc_len;
     } else {
-        gp_sdp_set_identity(GP_PNP_VID, GP_PNP_PID, GP_PNP_VERSION, GP_PRODUCT_NAME);
+        if (gp_settings.bt_name[0]) {
+            name = gp_settings.bt_name;                  /* the owner's (Pad Pal: NAME_SET) */
+        }
+        gp_sdp_set_identity(GP_PNP_VID, GP_PNP_PID, GP_PNP_VERSION, name);
     }
     gp_log("bt: %s as \"%s\"", gp_bt_receiver() ? "receiver link" : gp_bt_xbox() ? "Xbox mode" :
            gp_bt_ds4() ? "DS4 mode" : gp_bt_switch() ? "Switch mode" : "Steam mode", name);
@@ -544,8 +548,15 @@ static void gp_bt_hci_event(struct bt_event *bt)
     if (bt->event == HCI_EVENT_CONNECTION_COMPLETE) {
         gp_rx_page_since = 0;                            /* our page (or the receiver's) has its result */
     }
+    if (bt->event == HCI_EVENT_CONNECTION_COMPLETE && bt->value != ERROR_CODE_SUCCESS &&
+        !gp_bt_receiver() && !gp_pairing_on && !gp_suspended) {
+        /* The host didn't take our page (0x10 after a wake-up, 2026-12-16:
+         * the Nova then sat unconnected until it went off): again shortly. */
+        gp_page_retry = jiffies_msec() | 1;
+    }
     if (bt->event == HCI_EVENT_CONNECTION_COMPLETE && bt->value == ERROR_CODE_SUCCESS) {
         gp_acl_up = 1;
+        gp_page_retry = 0;
     } else if (bt->event == HCI_EVENT_DISCONNECTION_COMPLETE ||
                (bt->event == HCI_EVENT_CONNECTION_COMPLETE && bt->value != ERROR_CODE_SUCCESS)) {
         gp_acl_up = 0;
@@ -804,4 +815,12 @@ void gp_bt_poll(u8 connected)
     gp_bt_hid_retry(connected);
     gp_bt_tx_watch(connected);
     gp_bt_receiver_page(connected);
+    u32 retry = gp_page_retry;
+    if (retry && (connected || gp_acl_up || gp_pairing_on)) {
+        gp_page_retry = 0;
+    } else if (retry && jiffies_msec() - retry >= 3000 && !gp_power_off_pending()) {
+        gp_page_retry = 0;
+        gp_log("bt: reconnecting to the host again");
+        bt_connect_phone_back_start();
+    }
 }

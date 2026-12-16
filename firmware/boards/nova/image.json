@@ -1,0 +1,90 @@
+{
+  "_comment": "The GameSir Nova's (T4n, client code GSN-P-B) flash image (firmware/mkimage.py). Layout as the pad's own 1 MB flash: dual bank (slot A dir head 0x3000, app area 0x3020; slot B dir head 0x7E000), VM 0xFA000+0x4000, BTIF 0xFE000, key_mac 0xFF000. The chip key is not in this repository: it is read from YOUR pad's full-flash backup (CHIPKEY_BACKUP, the isd_config chip-key block at 0x20A8). The first 0x3000 bytes (header, uboot.boot, isd_config) are replaced by the backup's own in tools/nova/nova_stockboot.py, and only slot A (0x3000..0x7E000) is ever written (tools/nova/nova_flash.sh).",
+  "kind": "full",
+  "chip_key": "from_backup",
+  "chipkey_block_at": "0x20a8",
+  "image_size": "0x7e000",
+  "header": {
+    "name": "NOVA_OPEN_FW",
+    "version": "0330",
+    "flash_size": "0xff000",
+    "flags": "0210a4ff"
+  },
+  "uboot": "uboot.boot",
+  "uboot_at": "0xc0",
+  "isd_config": [
+    [
+      "SPI",
+      "2_3_0_0"
+    ],
+    [
+      "RESET",
+      "PB01_00_1"
+    ],
+    [
+      "PSRAM",
+      0
+    ],
+    [
+      "VLVD",
+      4
+    ],
+    [
+      "EOFFSET",
+      1
+    ]
+  ],
+  "dirs": [
+    {
+      "name": "app_dir_head",
+      "off": "0x3020",
+      "size": "0x3000",
+      "flags": "0x81",
+      "resvd": "0xff",
+      "dcrc": "0x00ff"
+    },
+    {
+      "name": "app_dir_head2",
+      "off": "0x7e020",
+      "size": "0x7e000",
+      "flags": "0x81",
+      "resvd": "0xff",
+      "dcrc": "0x00ff"
+    },
+    {
+      "name": "key_mac",
+      "off": "0xff000",
+      "size": "0x1000",
+      "flags": "0x12",
+      "resvd": "0x01",
+      "dcrc": "0xffff",
+      "idx": "0xffff"
+    }
+  ],
+  "areas": [
+    {
+      "name": "VM",
+      "off": "0xfa000",
+      "size": "0x4000",
+      "flags": "0x12",
+      "resvd": "0x81",
+      "attr": "00800000"
+    },
+    {
+      "name": "PRCT",
+      "off": "0x0",
+      "size": "0xfa000",
+      "flags": "0x92",
+      "resvd": "0x82",
+      "attr": "434f4445"
+    },
+    {
+      "name": "BTIF",
+      "off": "0xfe000",
+      "size": "0x1000",
+      "flags": "0x92",
+      "resvd": "0x81",
+      "attr": "4155544f"
+    }
+  ]
+}
