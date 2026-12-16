@@ -170,7 +170,9 @@ const struct gp_board_info gp_board_info = {
     },
     /* Eight RGB LEDs on one chain; which is where is open: slot 0 as Home,
      * 1-4 as the player LEDs until the pad has been looked at. */
-    .leds = { .count = NOVA_LED_COUNT, .home = 0, .player = { 1, 2, 3, 4 }, .dock = GP_LED_NONE },
+    /* Slots 0-7: the chain (stick rings and the shell's glow). Slots 8-11:
+     * the four-light bar by the M button, top to bottom, plain pins (below). */
+    .leds = { .count = NOVA_LED_COUNT + 4, .home = 0, .player = { 8, 9, 10, 11 }, .dock = GP_LED_NONE },
     .motors = nova_motors,
 };
 
@@ -200,6 +202,7 @@ static volatile u32 nova_buttons;                       /* the last read, for th
  * held high (LEDs off) and are inputs only for the moment of a read. */
 #define NOVA_DPAD_A          (BIT(2) | BIT(11))         /* PA02 Up, PA11 Left */
 #define NOVA_DPAD_C          BIT(1)                     /* PC01 Down */
+static u8 nova_bar;                                       /* the player bar: bit k = light k (top first) lit */
 
 u32 gp_board_buttons(void)
 {
@@ -210,9 +213,18 @@ u32 gp_board_buttons(void)
     JL_PORTC->DIR |= NOVA_DPAD_C;
     for (volatile int d = 0; d < 40; d++);              /* a few us for the pin to follow */
     u32 in[3] = { JL_PORTA->IN, JL_PORTB->IN, JL_PORTC->IN };
-    JL_PORTA->OUT |= NOVA_DPAD_A;
+    JL_PORTA->OUT |= NOVA_DPAD_A;                        /* back to outputs: high (off), then the bar's lit ones low */
     JL_PORTC->OUT |= NOVA_DPAD_C;
-    JL_PORTA->DIR &= ~NOVA_DPAD_A;                       /* back to outputs, high: LEDs off */
+    if (nova_bar & BIT(1)) {
+        JL_PORTC->OUT &= ~BIT(1);
+    }
+    if (nova_bar & BIT(2)) {
+        JL_PORTA->OUT &= ~BIT(11);
+    }
+    if (nova_bar & BIT(3)) {
+        JL_PORTA->OUT &= ~BIT(2);
+    }
+    JL_PORTA->DIR &= ~NOVA_DPAD_A;
     JL_PORTC->DIR &= ~NOVA_DPAD_C;
     OS_EXIT_CRITICAL();
     u32 b = 0;
@@ -330,10 +342,36 @@ static void nova_battery_init(void)
  * found: "off" just keeps them dark. */
 static u8 nova_led_on = 1;
 
+/* The player bar: four LEDs on plain pins, lit when the pin is low. Three
+ * pins are also D-pad keys (gp_board_buttons reads them for a moment and
+ * puts this state back). Top to bottom: PB00 (stock drives it with the
+ * others at init 0x1E0A540), PC01 Down, PA11 Left, PA02 Up. */
+static const u8 nova_bar_pin[4] = { IO_PORTB_00, IO_PORTC_01, IO_PORTA_11, IO_PORTA_02 };
+
+static void nova_bar_show(void)
+{
+    OS_ENTER_CRITICAL();
+    for (int k = 0; k < 4; k++) {
+        gpio_direction_output(nova_bar_pin[k], (nova_bar & BIT(k)) ? 0 : 1);
+    }
+    OS_EXIT_CRITICAL();
+}
+
 void gp_board_led_send(const u8 (*rgb)[3], int n)
 {
+    u8 bar = 0;
+    for (int k = 0; k < 4 && NOVA_LED_COUNT + k < n; k++) {
+        const u8 *c = rgb[NOVA_LED_COUNT + k];
+        if (nova_led_on && (c[0] | c[1] | c[2])) {
+            bar |= BIT(k);
+        }
+    }
+    if (bar != nova_bar) {
+        nova_bar = bar;
+        nova_bar_show();
+    }
     if (nova_led_on) {
-        ws2812_spi_send(rgb, n);
+        ws2812_spi_send(rgb, n < NOVA_LED_COUNT ? n : NOVA_LED_COUNT);
     }
 }
 
@@ -347,6 +385,8 @@ void gp_board_led_power(int on)
         gpio_direction_output(NOVA_LED_PWR, 1);
     } else {
         ws2812_spi_send(dark, NOVA_LED_COUNT);
+        nova_bar = 0;
+        nova_bar_show();
     }
     nova_led_on = on;
 }

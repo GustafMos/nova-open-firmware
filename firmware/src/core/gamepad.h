@@ -98,7 +98,7 @@ struct gp_sinput_caps {
 };
 
 /* LED chain layout. Slot numbers are positions in the chain. */
-#define GP_LEDS_MAX         8
+#define GP_LEDS_MAX         12          /* a board may add on/off LEDs past its chain (Nova: the player bar) */
 struct gp_led_layout {
     u8 count;
     u8 home;                    /* the Home / status LED */

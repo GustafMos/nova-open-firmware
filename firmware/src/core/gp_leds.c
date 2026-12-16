@@ -180,7 +180,7 @@ void gp_leds_set_host_rgb(const u8 *rgb)
 
 void gp_leds_set_per_led(const u8 *rgb8, u8 incl_players)
 {
-    gp_leds_dim(&gp_per_led[0][0], rgb8, sizeof(gp_per_led));
+    gp_leds_dim(&gp_per_led[0][0], rgb8, 8 * 3);        /* SInput 0x80 carries 8 slots */
     gp_per_led_on = incl_players ? PER_LED_ALL : PER_LED_BUT_PLAYERS;
     gp_leds_update();
 }
