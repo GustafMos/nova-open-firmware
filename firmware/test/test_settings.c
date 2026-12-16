@@ -9,7 +9,7 @@ static void table_consistent(void)
 {
     struct gp_setting_desc d, e;
     int n = gp_settings_count();
-    CHECK_EQ(n, 13 + 2 * GP_MAP_N);
+    CHECK_EQ(n, 13 + 5 + 2 * GP_MAP_N);                 /* + the five led_* settings (Nova) */
     for (int i = 0; i < n; i++) {
         CHECK(gp_settings_desc(i, &d));
         CHECK(d.min <= d.def && d.def <= d.max);         /* the default is in range */
