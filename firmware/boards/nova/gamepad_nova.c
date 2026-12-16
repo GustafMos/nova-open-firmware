@@ -193,9 +193,28 @@ static volatile u32 nova_buttons;                       /* the last read, for th
 
 /* Port input registers read once each: all keys in a few bus reads, so
  * the scan costs next to nothing at any report rate. */
+/* D-pad Up / Left / Down share their pins with three of the four middle
+ * LEDs (2026-12-16, driven low one by one: PA02 = bottom, PA11 = 2nd,
+ * PC01 = 3rd; Right PA08 none): a pressed key grounds the pin and lights
+ * its LED. As stock (init 0x1E09774.., 0x1E07EA8..): the pins are outputs
+ * held high (LEDs off) and are inputs only for the moment of a read. */
+#define NOVA_DPAD_A          (BIT(2) | BIT(11))         /* PA02 Up, PA11 Left */
+#define NOVA_DPAD_C          BIT(1)                     /* PC01 Down */
+
 u32 gp_board_buttons(void)
 {
+    OS_ENTER_CRITICAL();                                 /* the port registers are shared (LEDs, motors) */
+    JL_PORTA->PU |= NOVA_DPAD_A;
+    JL_PORTC->PU |= NOVA_DPAD_C;
+    JL_PORTA->DIR |= NOVA_DPAD_A;                        /* inputs, pulled up: a pressed key pulls low */
+    JL_PORTC->DIR |= NOVA_DPAD_C;
+    for (volatile int d = 0; d < 40; d++);              /* a few us for the pin to follow */
     u32 in[3] = { JL_PORTA->IN, JL_PORTB->IN, JL_PORTC->IN };
+    JL_PORTA->OUT |= NOVA_DPAD_A;
+    JL_PORTC->OUT |= NOVA_DPAD_C;
+    JL_PORTA->DIR &= ~NOVA_DPAD_A;                       /* back to outputs, high: LEDs off */
+    JL_PORTC->DIR &= ~NOVA_DPAD_C;
+    OS_EXIT_CRITICAL();
     u32 b = 0;
     for (int i = 0; i < ARRAY_SIZE(nova_keys); i++) {
         u8 p = nova_keys[i].pin;
