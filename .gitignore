@@ -38,3 +38,7 @@ tools/decky-c2-battery/out/
 # (device-specific, pairing data; never commit or share)
 nova_backup*.bin
 *_backup*.bin
+
+# Flash-Nova: its Python environment and downloaded tool, and the backups it makes
+tools/nova/.flasher/
+tools/nova/backups/

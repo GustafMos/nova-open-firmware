@@ -1,8 +1,8 @@
 {
-  "_comment": "The GameSir Nova's (T4n, client code GSN-P-B) flash image (firmware/mkimage.py). Layout as the pad's own 1 MB flash: dual bank (slot A dir head 0x3000, app area 0x3020; slot B dir head 0x7E000), VM 0xFA000+0x4000, BTIF 0xFE000, key_mac 0xFF000. The chip key is not in this repository: it is read from YOUR pad's full-flash backup (CHIPKEY_BACKUP, the isd_config chip-key block at 0x20A8). The first 0x3000 bytes (header, uboot.boot, isd_config) are replaced by the backup's own in tools/nova/nova_stockboot.py, and only slot A (0x3000..0x7E000) is ever written (tools/nova/nova_flash.sh).",
+  "_comment": "The GameSir Nova's (T4n, client code GSN-P-B) flash image (firmware/mkimage.py). Layout as the pad's own 1 MB flash: dual bank (slot A dir head 0x3000, app area 0x3020; slot B dir head 0x7E000), VM 0xFA000+0x4000, BTIF 0xFE000, key_mac 0xFF000. Chip key: the Nova's (0x5F0F, the same on every Nova: the chip-key block is the one in the pad's isd_config at 0x20A8). Only slot A (0x3000..0x7E000) of this image is ever written (tools/nova/nova_flash.py); the pad keeps its own header, uboot.boot and isd_config.",
   "kind": "full",
-  "chip_key": "from_backup",
-  "chipkey_block_at": "0x20a8",
+  "chip_key": "0x5f0f",
+  "chipkey_block": "203413d65997fa2e6f41768928f01eb81c4bb54a24a58a865af9945757a32e98",
   "image_size": "0x7e000",
   "header": {
     "name": "NOVA_OPEN_FW",

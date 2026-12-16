@@ -1,18 +1,14 @@
 #!/usr/bin/env bash
-# tools/nova/build.sh BACKUP.bin: build the firmware for the GameSir Nova (T4n) and
-# make the slot A image to flash, using YOUR pad's own full-flash backup
-# (tools/nova/nova_flash.sh backup). The backup supplies the chip key and the
-# boot area (header, uboot.boot, isd_config), so neither is in this repository.
+# tools/nova/build.sh: build the firmware for the GameSir Nova (T4n) and cut out
+# slot A, the part that gets flashed (at 0x3000).
 #
-# Output: firmware/build/nova_image_slotA.bin (what nova_flash.sh write takes).
+# Output: firmware/build/nova_slotA.bin (what nova_flash.py / Flash-Nova write).
 # Needs the JieLi toolchain and SDK as firmware/build.sh describes (README).
+# Most people don't need this: the Releases page has a ready-made nova_slotA.bin.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-[ -f "${1:-}" ] || { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
-BK=$(realpath "$1")
-python3 "$ROOT/tools/nova/nova_stockboot.py" --probe "$BK"
-CHIPKEY_BACKUP=$BK BOARD=nova "$ROOT/firmware/build.sh"
-python3 "$ROOT/tools/nova/nova_stockboot.py" "$ROOT/firmware/build/nova.flash.bin" "$BK" "$ROOT/firmware/build/nova_image.bin"
+case "${1:-}" in -h|--help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+BOARD=nova "$ROOT/firmware/build.sh"
+python3 "$ROOT/tools/nova/nova_stockboot.py" --slota "$ROOT/firmware/build/nova.flash.bin" "$ROOT/firmware/build/nova_slotA.bin"
 echo
-echo "Done. To flash (pad in its USB loader: off, hold L3, plug in):"
-echo "  sudo NOVA_BACKUP=$BK tools/nova/nova_flash.sh write firmware/build/nova_image_slotA.bin"
+echo "Done: firmware/build/nova_slotA.bin. Flash it with tools/nova/nova_flash.py (README)."

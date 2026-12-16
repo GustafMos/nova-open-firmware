@@ -3,9 +3,11 @@
 
   python3 tools/nova/nova_stockboot.py BUILT.flash.bin BACKUP_1M.bin OUT.bin
   python3 tools/nova/nova_stockboot.py --probe BACKUP_1M.bin   (is it a Nova?)
+  python3 tools/nova/nova_stockboot.py --slota BUILT.flash.bin OUT_slotA.bin
+                                       (just slot A: no backup needed)
 
 Also writes OUT with "_slotA" before the extension: bytes 0x3000..0x7E000,
-the only part tools/nova/nova_flash.sh writes.
+the only part tools/nova/nova_flash.py writes.
 
 BUILT is firmware/build/nova.flash.bin (mkimage, layout boards/nova/image.json,
 app linked at 0x1E000C0). Its first 0x3000 bytes (JLFS header, the SDK's
@@ -21,11 +23,13 @@ import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', '..', 'fw-re'))
+sys.path.insert(0, os.path.join(HERE, '..', '..', 'fw-re'))   # the repository
+sys.path.insert(0, HERE)                                     # the release bundle: jl.py next to this file
 from jl import enc, crc16, sfc, chipkey_decode  # noqa: E402
 
-CHIP_KEY = None          # read from the backup's isd_config (chip-key block at ISD_AT)
-ISD_AT = 0x20A8
+NOVA_KEY = 0x5F0F        # the Nova's chip key (the model's, the same on every Nova)
+CHIP_KEY = NOVA_KEY      # the key slot() decodes with
+ISD_AT = 0x20A8          # isd_config, which starts with the chip-key block
 BOOT_END = 0x3000
 SLOT_A = 0x3000
 SLOT_B = 0x7E000
@@ -80,8 +84,30 @@ def probe(backup):
     got = [(e['name'], e['off']) for e in directory(b)]
     assert got == WANT, 'flash directory is not the Nova layout this firmware is for: %r' % got
     CHIP_KEY = chipkey_decode(b[ISD_AT:ISD_AT + 32])
+    assert CHIP_KEY == NOVA_KEY, 'chip key %#x is not the Nova\'s %#x: not a Nova' % (CHIP_KEY, NOVA_KEY)
     h, files = slot(b, SLOT_A)
-    print('backup has the GameSir Nova (T4n) layout; stock slot A %#x bytes, CRCs ok' % h['size'])
+    print('backup has the GameSir Nova (T4n) layout and chip key; slot A %#x bytes, CRCs ok' % h['size'])
+
+
+def check_slota(img):
+    """A slot A image (0x7B000 bytes, written at 0x3000): valid for the Nova?"""
+    global CHIP_KEY
+    assert len(img) == SLOT_B - SLOT_A, 'slot A image is %d bytes, not %d' % (len(img), SLOT_B - SLOT_A)
+    CHIP_KEY = NOVA_KEY
+    d = b'\xff' * SLOT_A + bytes(img)
+    h, files = slot(d, SLOT_A)
+    assert files[b'app.bin'][0] == 0xC0, 'app.bin not at area + 0xC0'
+    return h['size'], files[b'app.bin'][1]
+
+
+def slota(built, out):
+    n = open(built, 'rb').read()
+    assert len(n) <= SLOT_B, 'image runs into slot B'
+    n = n + b'\xff' * (SLOT_B - len(n))
+    img = n[SLOT_A:SLOT_B]
+    size, app = check_slota(img)
+    open(out, 'wb').write(img)
+    print('slot A: %#x bytes, app.bin %#x bytes, CRCs ok -> %s' % (size, app, out))
 
 
 def main(built, backup, out):
@@ -110,6 +136,9 @@ def main(built, backup, out):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 4 and sys.argv[1] == '--slota':
+        slota(sys.argv[2], sys.argv[3])
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[1] == '--probe':
         probe(sys.argv[2])
         sys.exit(0)

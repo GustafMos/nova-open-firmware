@@ -17,8 +17,9 @@ A summary of the research behind the Nova port (December 2026). Pins are in [PIN
   (app area 0x3020), slot B directory head 0x7E000, VM 0xFA000 (16 KB), BTIF 0xFE000, key_mac 0xFF000.
   Dual-bank: the pad runs slot A.
 - Our image keeps the pad's own 0..0x3000 (header, uboot.boot, isd_config) byte for byte and replaces slot A only.
-  The app is linked at 0x1E000C0 (`CONFIG_APP_AT_C0`) so the stock uboot finds it. The chip key that slot A is
-  encrypted with comes from your own backup at build time.
+  The app is linked at 0x1E000C0 (`CONFIG_APP_AT_C0`) so the stock uboot finds it. Slot A is encrypted with the
+  Nova's chip key 0x5F0F, the model's key (the same on every Nova, not per pad), so one image
+  fits all Novas.
 
 ## USB loader (how to flash)
 - Pad off and unplugged, hold **L3** (press the left stick in), plug the USB cable in: the lights stay dark and

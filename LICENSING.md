@@ -38,8 +38,10 @@ The Nova additions (`firmware/boards/nova/`, `tools/nova/`, `padpal/`,
 `docs/nova/`) are Apache-2.0 like the rest (`NOTICE`). Pad Pal uses
 Kenney's UI Pack and Input Prompts, CC0 (`padpal/assets/kenney/*/License.txt`).
 
-No GameSir code or data is in this repository. A Nova image is built from
-this source and the SDK, then combined on your own machine with the boot
-area (header, uboot.boot, isd_config) and chip key of your own pad's
-backup (`tools/nova/build.sh`); neither the backup nor anything taken from
-it is distributed here.
+No GameSir code is in this repository or its releases. A Nova image
+(`nova_slotA.bin`) holds only slot A: this firmware, JieLi's SDK and its
+`cfg_tool.bin`, encrypted with the Nova's chip key so the pad's loader
+accepts it. The pad keeps its own boot area (header, uboot.boot,
+isd_config), which is never written or distributed. The Windows flasher
+downloads kagaimiq's jl-uboot-tool on the user's machine; it is not
+redistributed here.

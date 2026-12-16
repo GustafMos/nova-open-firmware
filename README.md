@@ -14,8 +14,9 @@ GameSir Cyclone 2) to the Nova's hardware, built on JieLi's public, Apache-2.0 S
 > GameSir or JieLi. "GameSir" and "Nova" are used only to say which hardware this runs on. Don't contact GameSir
 > support about it.
 >
-> **No GameSir code or firmware is in this repository.** You make a backup of your own pad first; the build takes
-> the parts it needs from that backup.
+> **No GameSir code or firmware is in this repository or its releases.** The image contains only this project's
+> firmware and JieLi's Apache-2.0 SDK. Your pad keeps its own boot area, and the flasher always backs up your pad
+> before writing anything.
 
 ## Only for the GameSir Nova (T4n)
 
@@ -33,8 +34,8 @@ fail and at worst brick it. Check all three before you start:
    Get-ChildItem HKLM:\SYSTEM\CurrentControlSet\Services\BTHPORT\Parameters\Devices | ForEach-Object { $p = Get-ItemProperty $_.PSPath; if ($p.Name) { [pscustomobject]@{ Name = ([Text.Encoding]::UTF8.GetString($p.Name)).Trim([char]0); Manufacturer = '0x{0:X4}' -f $p.ManufacturerId } } }
    ```
 
-The tools also check for you: the backup step tells you whether the flash has the Nova's layout, and the flasher
-refuses to write a pad whose boot area doesn't match your backup.
+The flasher also checks for you: it backs up the pad first and refuses to write anything unless the flash has the
+Nova's layout and chip key.
 
 ## What you get
 
@@ -61,38 +62,15 @@ refuses to write a pad whose boot area doesn't match your backup.
 | Home + Menu (+) held 2 s, cable in | USB loader (for flashing) |
 | L3 held while plugging in, pad off | USB loader (for flashing) |
 
-## Tutorial
+## Tutorial (Windows, ready-made firmware)
 
-You need a Windows PC (or Linux), a USB-C data cable, and about an hour the first time. Flashing runs under Linux;
-on Windows that means WSL2.
+You need a Windows PC, a USB-C **data** cable, and [Python](https://www.python.org/downloads/) 3.8 or newer
+(during setup, tick *Add python.exe to PATH*). No building, no Linux.
 
-### 1. One-time setup (Windows)
+### 1. Download
 
-In PowerShell **as administrator**:
-
-```powershell
-wsl --install -d Ubuntu
-```
-
-```powershell
-winget install usbipd
-```
-
-Restart if asked, then open **Ubuntu** from the Start menu (it asks you to create a Linux user). In Ubuntu:
-
-```bash
-sudo apt update && sudo apt install -y git make python3-venv usbutils xz-utils
-git clone https://github.com/GustafMos/nova-open-firmware ~/nova-open-firmware
-cd ~/nova-open-firmware
-fw-re/get-toolchain.sh                      # JieLi's compiler (hash-checked)
-git clone --depth 1 https://github.com/Jieli-Tech/fw-AC63_BT_SDK ../fw-AC63_BT_SDK
-git -C ../fw-AC63_BT_SDK fetch --depth 1 origin $(cat firmware/sdk/SDK_COMMIT)
-git -C ../fw-AC63_BT_SDK checkout $(cat firmware/sdk/SDK_COMMIT)
-fw-re/get-uboot-tool.sh                     # the flasher engine (kagaimiq/jl-uboot-tool)
-python3 -m venv fw-re/.jlpy && fw-re/.jlpy/bin/pip install pyyaml crcmod pycryptodomex tqdm
-```
-
-Clone inside Ubuntu's home folder (as above), not under `/mnt/c`: Windows line endings break the build scripts.
+From the [Releases](https://github.com/GustafMos/nova-open-firmware/releases) page, download
+`nova-open-firmware-<version>-windows.zip` and unzip it somewhere, for example your Documents folder.
 
 ### 2. Put the pad in its USB loader
 
@@ -100,74 +78,36 @@ Clone inside Ubuntu's home folder (as above), not under `/mnt/c`: Windows line e
    with a paperclip for about 2 seconds (this cuts the battery; the lights may flicker).
 2. **Press the left stick in (L3) and keep holding it.**
 3. **Plug the USB cable in** while still holding L3. Keep holding for about **5 seconds**.
-4. The pad's **lights stay dark**. That's correct: it is now in the loader. Windows sees a new
-   *USB Mass Storage Device* with ID **4C4A:2342**. If the pad lights up and works as a controller instead, unplug
-   and try again (it was not fully off, or L3 was let go too early).
+4. The pad's **lights stay dark**. That's correct: it is now in the loader, and Windows sees a new
+   *USB Mass Storage Device* (ID **4C4A:2342**). If the pad lights up and works as a controller instead, unplug
+   and try again (it was not fully off, or L3 was let go too early). Windows may offer to format a disk: **say no**.
 
-Now hand the loader to Ubuntu. Keep an Ubuntu window open, then in PowerShell **as administrator**:
+### 3. Flash
 
-```powershell
-usbipd list
-```
+1. Double-click **`Flash-Nova.bat`** and allow it to run as administrator (the pad's loader is a USB disk that
+   only an administrator can send raw commands to).
+2. Read the warning and type `YES`. The first run sets up a small Python environment and downloads the flasher
+   engine ([jl-uboot-tool](https://github.com/kagaimiq/jl-uboot-tool)) into a `.flasher` folder; this takes a
+   minute.
+3. Choose **1 (Flash the open firmware)**. It will:
+   - back up the **whole** pad into the `backups` folder (read twice and compared),
+   - check that it really is a GameSir Nova (flash layout and chip key); otherwise it stops without writing,
+   - write **only** the app area (0x3000 to 0x7E000), read it back, and restart the pad only if every byte
+     matches.
 
-Find the line with `4c4a:2342` and note its BUSID (for example `1-5`). Bind it once, then attach it:
+   If it says `VERIFY FAILED`, the pad is still in its loader: just choose 1 again.
 
-```powershell
-usbipd bind --busid 1-5
-```
+**Keep the first backup** (`backups\nova_backup_<date>.bin`) safe: it is your stock firmware, with your pad's own
+pairing data and calibration. Never share it.
 
-```powershell
-usbipd attach --wsl --busid 1-5
-```
-
-Repeat only the `attach` each time you enter the loader again. (`lsusb` in Ubuntu should now list `4c4a:2342`.)
-
-### 3. Back up your pad (do not skip this)
-
-```bash
-sudo tools/nova/nova_flash.sh backup ~/nova_backup.bin
-```
-
-It reads the whole 1 MB flash twice, compares the two reads, and checks the backup has the Nova's layout. If it
-prints a warning that this doesn't look like a GameSir Nova, **stop here**. Copy the backup somewhere safe on
-Windows too:
-
-```bash
-cp ~/nova_backup.bin /mnt/c/Users/YOUR_WINDOWS_NAME/Documents/
-```
-
-This file is the only way back to your stock firmware, and it holds your pad's own pairing data and calibration.
-Never share it. Then leave the loader: `sudo tools/nova/nova_flash.sh reset`.
-
-### 4. Build
-
-```bash
-tools/nova/build.sh ~/nova_backup.bin
-```
-
-This compiles the firmware and makes `firmware/build/nova_image_slotA.bin`. Your backup supplies the chip key and
-the pad's own boot area, so the result only fits your pad.
-
-### 5. Flash
-
-Enter the loader again (step 2, including `usbipd attach`), then:
-
-```bash
-sudo NOVA_BACKUP=~/nova_backup.bin tools/nova/nova_flash.sh write firmware/build/nova_image_slotA.bin
-```
-
-The flasher first checks the pad is the one your backup came from, writes **only** the app area
-(0x3000 to 0x7E000), reads it back, and restarts the pad only if every byte matches. On `WRITE VERIFIED` the pad
-boots the new firmware. If verify fails, it stays in the loader: just run the same command again.
-
-### 6. Use it
+### 4. Use it
 
 - **Bluetooth**: hold **Home + Capture** for 3 s, then pair **Nova SI** in Windows Bluetooth settings. If you had
   paired the pad before, remove it in Windows first.
 - **Cable**: plug it in and tap **Home + Capture** to switch the wired gamepad on.
 - **Power off**: hold **Home** for 3 s, the lights go dark, let go.
 
-### 7. Pad Pal (settings)
+### 5. Pad Pal (settings)
 
 Needs [Python](https://www.python.org/downloads/) (for a tiny local web server) and Edge or Chrome (WebHID).
 
@@ -179,7 +119,7 @@ Needs [Python](https://www.python.org/downloads/) (for a tiny local web server) 
 Click **Connect** and pick **Nova SI** (pad on Bluetooth, or on the cable with the wired gamepad on). **Demo** mode
 works without a pad.
 
-### 8. Rumble tuner
+### 6. Rumble tuner
 
 1. Plug the pad in with the cable (it opens a USB serial port, the debug log).
 2. Close anything else that uses that port (only one program can open it).
@@ -193,13 +133,34 @@ works without a pad.
 
 ### Going back to stock
 
-Enter the loader (step 2), then:
+Put the pad in its loader (step 2), run `Flash-Nova.bat` and choose **3 (Restore a backup)**, then pick your first
+backup. It checks the backup comes from this very pad and writes its firmware back. Afterwards remove and re-pair
+the pad in Windows Bluetooth.
+
+### Building it yourself (advanced, Linux or WSL2)
 
 ```bash
-sudo NOVA_BACKUP=~/nova_backup.bin tools/nova/nova_flash.sh restore
+sudo apt install -y git make python3-venv usbutils xz-utils
+git clone https://github.com/GustafMos/nova-open-firmware && cd nova-open-firmware
+fw-re/get-toolchain.sh                      # JieLi's compiler (hash-checked)
+git clone --depth 1 https://github.com/Jieli-Tech/fw-AC63_BT_SDK ../fw-AC63_BT_SDK
+git -C ../fw-AC63_BT_SDK fetch --depth 1 origin $(cat firmware/sdk/SDK_COMMIT)
+git -C ../fw-AC63_BT_SDK checkout $(cat firmware/sdk/SDK_COMMIT)
+tools/nova/build.sh                         # -> firmware/build/nova_slotA.bin
 ```
 
-This writes your backup's own app area back. Afterwards remove and re-pair the pad in Windows Bluetooth.
+Clone inside the Linux home folder, not under `/mnt/c` (Windows line endings break the scripts). Then flash it
+with `Flash-Nova.bat` from the repository's `tools/nova/` (it picks up `firmware/build/nova_slotA.bin`), or on
+Linux:
+
+```bash
+fw-re/get-uboot-tool.sh
+python3 -m venv fw-re/.jlpy && fw-re/.jlpy/bin/pip install pyyaml crcmod pycryptodomex tqdm
+sudo fw-re/.jlpy/bin/python3 tools/nova/nova_flash.py flash firmware/build/nova_slotA.bin
+```
+
+(If it doesn't find the pad on Linux, run `sudo fw-re/jlflash.sh bind` once with the pad in its loader. In WSL,
+hand the loader over first with `usbipd attach --wsl --busid <id>`.)
 
 ## Known issues
 
@@ -211,6 +172,8 @@ This writes your backup's own app area back. Afterwards remove and re-pair the p
   set to a conservative 200 mA.
 - Xbox, DS4 and Switch modes come from upstream and have had little testing on the Nova.
 - After a firmware update, remove the pad from Windows Bluetooth and pair again (the HID descriptor can change).
+- Tested on one pad so far (it shipped with stock firmware v43). If your Nova got an official update, its slot B
+  may hold the newer stock firmware; the flasher warns about this, and the pad might keep booting it.
 - **If a broken build crashes before it checks L3**, the L3 loader entry won't work. Then the only way back is the
   chip's ROM USB key ([`tools/usbkey-mega2560/`](tools/usbkey-mega2560/), needs an Arduino Mega and a cut USB
   cable). The flasher's checks (boot area untouched, read-back verify) make this unlikely, but not impossible.
@@ -223,7 +186,7 @@ More detail: [docs/nova/NOTES.md](docs/nova/NOTES.md) (what we learned) and [doc
 ```
 firmware/boards/nova/   the Nova board: pins, buttons, sticks, LEDs, rumble, IMU, power
 firmware/               the firmware core (from c2-open-firmware), build and image tools
-tools/nova/             build.sh, nova_flash.sh (backup / check / write / restore), rumble tuner, log reader
+tools/nova/             Flash-Nova (Windows one-click flasher), nova_flash.py, build.sh, rumble tuner, log reader
 padpal/                 Pad Pal, the settings web app
 docs/nova/              Nova notes and pin map
 README.c2.md            the upstream Cyclone 2 README (the C2 parts of this repository are upstream's)
