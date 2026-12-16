@@ -257,6 +257,10 @@ u32 gp_board_buttons(void)
  * stick value can be up to ~12 ms old. Fine for bring-up; a board-owned ADC
  * sequence for the four sticks is the planned latency fix. */
 #define NOVA_INVERT          0x0
+/* Up on the Nova's Y sensors reads positive; the core (SDL's way) wants up
+ * negative (checked 2026-12-16 over SInput: both Y axes were upside down).
+ * Flipped on the output, so the stored calibration (raw counts) still fits. */
+#define NOVA_FLIP_OUT        (BIT(1) | BIT(3))
 static const u32 nova_stick_ch[4] = { NOVA_LX_CH, NOVA_LY_CH, NOVA_RX_CH, NOVA_RY_CH };
 static const struct stick_axis_cfg nova_stick_cfg = {
     /* span0: the travel assumed until a bigger one is seen or calibrated.
@@ -292,7 +296,11 @@ static int nova_axis(int i, u32 buttons)
     if (buttons & GP_BIT(i < 2 ? GP_BTN_L3 : GP_BTN_R3)) {
         stick_axis_hold(&nova_axes[i]);                   /* clicked: don't learn the push */
     }
-    return stick_axis_read(&nova_axes[i], v);
+    int out = stick_axis_read(&nova_axes[i], v);
+    if (NOVA_FLIP_OUT & BIT(i)) {                        /* after calibration: it stays in raw counts */
+        out = out <= -32767 ? 32767 : -out;
+    }
+    return out;
 }
 
 /* ---- Battery: the chip's own VBAT through its internal 1:4 divider, and
