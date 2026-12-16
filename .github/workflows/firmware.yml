@@ -1,4 +1,4 @@
-# Firmware images: both boards built with firmware/build.sh --wall (any
+# Firmware images: every board (C2, its receiver, the Nova) built with firmware/build.sh --wall (any
 # warning in our sources fails), on every push and PR. The JieLi toolchain
 # comes from the flake (.#jl-toolchain, the dev shell's), the SDK is fetched
 # at firmware/sdk/SDK_COMMIT (sparse: only what the build reads, ~100 MB,
@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: [c2, dongle]
+        board: [c2, dongle, nova]
     steps:
       - uses: actions/checkout@v5
 
@@ -52,6 +52,10 @@ jobs:
         run: |
           firmware/build.sh --wall || { echo '--- make log (tail)'; tail -40 firmware/build/make.log; exit 1; }
 
+      - name: Nova slot A (what Flash-Nova writes)
+        if: matrix.board == 'nova'
+        run: python3 tools/nova/nova_stockboot.py --slota firmware/build/nova.flash.bin firmware/build/nova_slotA.bin
+
       - name: Summary
         run: |
           j=firmware/build/${{ matrix.board }}.json
@@ -69,4 +73,5 @@ jobs:
             firmware/build/${{ matrix.board }}.flash.bin
             firmware/build/${{ matrix.board }}.elf
             firmware/build/${{ matrix.board }}.json
+            firmware/build/nova_slotA.bin
           if-no-files-found: error
