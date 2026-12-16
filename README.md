@@ -67,6 +67,11 @@ Nova's layout and chip key.
 You need a Windows PC, a USB-C **data** cable, and [Python](https://www.python.org/downloads/) 3.8 or newer
 (during setup, tick *Add python.exe to PATH*). No building, no Linux.
 
+> [!WARNING]
+> **Flash-Nova is new and has not been tested on a real pad yet.** The firmware itself runs on the developer's
+> Nova, but it was installed with the Linux tools, not with this Windows flasher. Try it at your own risk, and
+> please [open an issue](https://github.com/GustafMos/nova-open-firmware/issues) to say whether it worked.
+
 ### 1. Download
 
 From the [Releases](https://github.com/GustafMos/nova-open-firmware/releases) page, download
