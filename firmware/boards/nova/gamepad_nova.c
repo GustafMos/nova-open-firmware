@@ -196,8 +196,8 @@ static volatile u32 nova_buttons;                       /* the last read, for th
 /* Port input registers read once each: all keys in a few bus reads, so
  * the scan costs next to nothing at any report rate. */
 /* D-pad Up / Left / Down share their pins with three of the four middle
- * LEDs (2026-12-16, driven low one by one: PA02 = bottom, PA11 = 2nd,
- * PC01 = 3rd; Right PA08 none): a pressed key grounds the pin and lights
+ * LEDs (2026-12-16, driven low one by one: PA02 = bottom, PA11 = 2nd from
+ * the top, PC01 = 3rd; Right PA08 none): a pressed key grounds the pin and lights
  * its LED. As stock (init 0x1E09774.., 0x1E07EA8..): the pins are outputs
  * held high (LEDs off) and are inputs only for the moment of a read. */
 #define NOVA_DPAD_A          (BIT(2) | BIT(11))         /* PA02 Up, PA11 Left */
@@ -216,10 +216,10 @@ u32 gp_board_buttons(void)
     JL_PORTA->OUT |= NOVA_DPAD_A;                        /* back to outputs: high (off), then the bar's lit ones low */
     JL_PORTC->OUT |= NOVA_DPAD_C;
     if (nova_bar & BIT(1)) {
-        JL_PORTC->OUT &= ~BIT(1);
+        JL_PORTA->OUT &= ~BIT(11);
     }
     if (nova_bar & BIT(2)) {
-        JL_PORTA->OUT &= ~BIT(11);
+        JL_PORTC->OUT &= ~BIT(1);
     }
     if (nova_bar & BIT(3)) {
         JL_PORTA->OUT &= ~BIT(2);
@@ -345,8 +345,9 @@ static u8 nova_led_on = 1;
 /* The player bar: four LEDs on plain pins, lit when the pin is low. Three
  * pins are also D-pad keys (gp_board_buttons reads them for a moment and
  * puts this state back). Top to bottom: PB00 (stock drives it with the
- * others at init 0x1E0A540), PC01 Down, PA11 Left, PA02 Up. */
-static const u8 nova_bar_pin[4] = { IO_PORTB_00, IO_PORTC_01, IO_PORTA_11, IO_PORTA_02 };
+ * others at init 0x1E0A540), PA11 Left, PC01 Down, PA02 Up
+ * (checked by eye 2026-12-16). */
+static const u8 nova_bar_pin[4] = { IO_PORTB_00, IO_PORTA_11, IO_PORTC_01, IO_PORTA_02 };
 
 static void nova_bar_show(void)
 {
