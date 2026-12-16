@@ -10,6 +10,7 @@
 #include "gp_log.h"
 #include "gp_leds.h"
 #include "gp_power.h"
+#include "gp_update.h"
 #if __has_include("gp_version.h")
 #include "gp_version.h"                 /* written by firmware/build.sh */
 #endif
@@ -65,6 +66,21 @@ static void cfg_take(const u8 *c, int size, u8 serial)
 void gp_config_request(const u8 *c, int size)
 {
     gp_power_activity();                                 /* Pad Pal at work: not idle */
+    if (size >= 3 && c[2] == GP_CFG_OP_UPD_DATA) {
+        /* Update data: answered here, not by the poll (50 ms a request
+         * would make an update take minutes). It only copies. */
+        u8 rep[SINPUT_REPORT_LEN];
+        memset(rep, 0, sizeof(rep));
+        rep[0] = GP_CFG_CMD;
+        rep[1] = c[1];
+        rep[2] = c[2];
+        rep[3] = gp_update_data(c + 3, size - 3, rep + 4);
+        OS_ENTER_CRITICAL();
+        memcpy(cfg_rep, rep, sizeof(rep));
+        cfg_rep_ready = 1;
+        OS_EXIT_CRITICAL();
+        return;
+    }
     cfg_take(c, size, 0);
 }
 
@@ -249,6 +265,11 @@ static u8 cfg_answer(const u8 *q, int len, u8 *out)
     }
     case GP_CFG_OP_CAL_START ... GP_CFG_OP_CAL_GET:
         return gp_cal_op(q[2], a, alen, out);
+    case GP_CFG_OP_UPD_BEGIN:
+    case GP_CFG_OP_UPD_END ... GP_CFG_OP_UPD_ABORT:
+        return gp_update_op(q[2], a, alen, out);
+    case GP_CFG_OP_UPD_DATA:                             /* over the log port */
+        return gp_update_data(a, alen, out);
     default:
         return GP_CFG_ERR_OP;
     }
@@ -256,6 +277,7 @@ static u8 cfg_answer(const u8 *q, int len, u8 *out)
 
 void gp_config_poll(void)
 {
+    gp_update_poll();
     if (cfg_after != CFG_AFTER_NONE) {
         /* The reply goes out first (the tick sends it within a few ms; the
          * restart waits 300 ms after so a retried one and the log make it

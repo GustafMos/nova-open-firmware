@@ -43,6 +43,12 @@ enum {
     GP_CFG_OP_NAME_GET = 0x20,          /* -> the name in use (NUL-padded, 20 B), [20] 1 if the owner set it */
     GP_CFG_OP_NAME_SET = 0x21,          /* name (1..19 B, printable, NUL-ended or not; empty = the board's)
                                          * -> the name as saved; the pad restarts to use it */
+    /* Firmware update into the other flash bank (gp_update.h) */
+    GP_CFG_OP_UPD_BEGIN = 0x30,
+    GP_CFG_OP_UPD_DATA = 0x31,
+    GP_CFG_OP_UPD_END = 0x32,
+    GP_CFG_OP_UPD_STATUS = 0x33,
+    GP_CFG_OP_UPD_ABORT = 0x34,
 };
 
 /* Reply status */
