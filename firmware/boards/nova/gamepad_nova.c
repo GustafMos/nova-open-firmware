@@ -338,10 +338,85 @@ static int nova_snap_filter(int i, int v)
     return v;
 }
 
+/* Rest re-centring: the stick centres move with the supply (2026-12-17:
+ * calibrated on the cable, on battery all four read ~31 counts high at rest,
+ * ~20 % of the travel). After boot and whenever 5 V comes or goes, the
+ * first moment all four axes lie still (each within NOVA_REST_JITTER for
+ * NOVA_REST_MS) and near their centre (NOVA_REST_NEAR) becomes the centre.
+ * Gives up after NOVA_REST_GIVEUP_MS without such a moment. The spans stay. */
+#define NOVA_REST_JITTER    4
+#define NOVA_REST_NEAR      60
+#define NOVA_REST_MS        400
+#define NOVA_REST_GIVEUP_MS 20000
+static u8 nova_rest_want = 1;           /* look for a rest moment */
+static s8 nova_rest_5v = -1;            /* 5 V when last looked */
+static u32 nova_rest_t0, nova_rest_start;
+static u16 nova_rest_lo[4], nova_rest_hi[4];
+static u32 nova_rest_sum[4], nova_rest_n;
+
+static void nova_rest_poll(const u16 *raw)
+{
+    u32 now = gp_ms();
+    s8 p = gp_board_usb_power() ? 1 : 0;
+    if (p != nova_rest_5v) {
+        nova_rest_5v = p;
+        nova_rest_want = 1;
+        nova_rest_start = now;
+        nova_rest_n = 0;
+    }
+    if (!nova_rest_want) {
+        return;
+    }
+    if (now - nova_rest_start > NOVA_REST_GIVEUP_MS) {
+        nova_rest_want = 0;
+        gp_log("sticks: no rest moment to re-centre on (%s)", p ? "5 V" : "battery");
+        return;
+    }
+    for (int i = 0; i < 4; i++) {
+        if (nova_axes[i].phase != STICK_READY || raw[i] <= 1) {
+            nova_rest_n = 0;
+            return;
+        }
+    }
+    int moved = !nova_rest_n;
+    for (int i = 0; i < 4 && !moved; i++) {
+        u16 lo = MIN(nova_rest_lo[i], raw[i]), hi = MAX(nova_rest_hi[i], raw[i]);
+        s32 d = (s32)raw[i] - nova_axes[i].centre;
+        if (hi - lo > 2 * NOVA_REST_JITTER || d > NOVA_REST_NEAR || d < -NOVA_REST_NEAR) {
+            moved = 1;
+        }
+    }
+    if (moved) {
+        for (int i = 0; i < 4; i++) {
+            nova_rest_lo[i] = nova_rest_hi[i] = raw[i];
+            nova_rest_sum[i] = 0;
+        }
+        nova_rest_n = 0;
+        nova_rest_t0 = now;
+    }
+    for (int i = 0; i < 4; i++) {
+        nova_rest_lo[i] = MIN(nova_rest_lo[i], raw[i]);
+        nova_rest_hi[i] = MAX(nova_rest_hi[i], raw[i]);
+        nova_rest_sum[i] += raw[i];
+    }
+    nova_rest_n++;
+    if (now - nova_rest_t0 >= NOVA_REST_MS) {
+        for (int i = 0; i < 4; i++) {
+            s32 c = (nova_rest_sum[i] + nova_rest_n / 2) / nova_rest_n;
+            gp_log("sticks: %s centre %d -> %d (%s)", nova_axes[i].name, (int)nova_axes[i].centre, (int)c,
+                   p ? "5 V" : "battery");
+            nova_axes[i].centre = c;
+            nova_axes[i].centre_frac = 0;
+        }
+        nova_rest_want = 0;
+    }
+}
+
 static int nova_axis(int i, u32 buttons)
 {
     if (i == 0) {
         gp_adc_burst_take(nova_burst);                   /* once per report, for all four */
+        nova_rest_poll(nova_burst);
     }
     u16 v = nova_burst[i];
     if (v <= 1) {
