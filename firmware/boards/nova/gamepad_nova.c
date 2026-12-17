@@ -287,6 +287,57 @@ static void nova_sticks_init(void)
     gp_adc_burst_set(nova_stick_ch, 4);
 }
 
+/* Snap-back: a stick let go from a push springs past the centre and reads a
+ * short push the other way (2026-12-16: scrolling right and letting go
+ * scrolled one step left). For NOVA_SNAP_MS after an axis comes back from
+ * past NOVA_SNAP_FROM, readings on the other side below NOVA_SNAP_PASS read
+ * as the centre; a deliberate full push the other way still goes through,
+ * and the window ends once the stick has been back on the near side or at
+ * rest. No delay when the stick isn't let go. */
+#define NOVA_SNAP_FROM      16384       /* the push it springs back from: past half */
+#define NOVA_SNAP_PASS      22000       /* the other way, this far is meant (~2/3) */
+#define NOVA_SNAP_MS        60
+static struct {
+    s8 side;                            /* the side last pushed past NOVA_SNAP_FROM, 0: none */
+    u32 t_push;                         /* when it last was */
+    u32 t_cross;                        /* when it came back through the centre (0: not yet) */
+} nova_snap[4];
+u16 nova_snap_count;                    /* rebounds swallowed (the "snap" log command) */
+
+static int nova_snap_filter(int i, int v)
+{
+    u32 now = gp_ms();
+    typeof(nova_snap[0]) *s = &nova_snap[i];
+    if (v >= NOVA_SNAP_FROM || v <= -NOVA_SNAP_FROM) {
+        s->side = v > 0 ? 1 : -1;
+        s->t_push = now;
+        s->t_cross = 0;
+        return v;
+    }
+    if (!s->side) {
+        return v;
+    }
+    int across = s->side > 0 ? v < 0 : v > 0;
+    if (!s->t_cross) {
+        if (now - s->t_push > 150) {                     /* eased back slowly: not a snap */
+            s->side = 0;
+            return v;
+        }
+        if (across || v == 0) {
+            s->t_cross = now;                            /* back through the centre */
+        }
+    }
+    if (s->t_cross && now - s->t_cross > NOVA_SNAP_MS) {
+        s->side = 0;                                     /* the window is over */
+        return v;
+    }
+    if (across && v < NOVA_SNAP_PASS && v > -NOVA_SNAP_PASS) {
+        nova_snap_count++;
+        return 0;                                        /* the rebound */
+    }
+    return v;
+}
+
 static int nova_axis(int i, u32 buttons)
 {
     if (i == 0) {
@@ -308,7 +359,7 @@ static int nova_axis(int i, u32 buttons)
     if (NOVA_FLIP_OUT & BIT(i)) {                        /* after calibration: it stays in raw counts */
         out = out <= -32767 ? 32767 : -out;
     }
-    return out;
+    return nova_snap_filter(i, out);
 }
 
 /* ---- Battery: the chip's own VBAT through its internal 1:4 divider, and
@@ -425,6 +476,10 @@ int gp_log_board_command(const char *cmd)
         gp_log("pins: A %04x B %04x C %04x | keys %06x | 5V %d", (unsigned)(JL_PORTA->IN & 0xffff),
                (unsigned)(JL_PORTB->IN & 0xffff), (unsigned)(JL_PORTC->IN & 0xffff),
                (unsigned)gp_board_buttons(), gp_board_usb_power());
+        return 1;
+    }
+    if (!strcmp(cmd, "snap")) {
+        gp_log("snap: %u stick rebounds swallowed", (unsigned)nova_snap_count);
         return 1;
     }
     if (!strcmp(cmd, "imu")) {
